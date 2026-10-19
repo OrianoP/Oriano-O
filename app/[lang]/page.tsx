@@ -13,7 +13,7 @@ import type { Menu, ShopConfig } from "@/lib/types";
 import { dealTag } from "@/lib/deals";
 
 // Menu and shop status refresh from the POS in the background.
-export const revalidate = 60;
+export const revalidate = 15; // sold-out changes from the POS show within seconds
 
 function jsonLd(menu: Menu, config: ShopConfig, lang: string) {
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

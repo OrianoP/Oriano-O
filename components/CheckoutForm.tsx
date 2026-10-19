@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Banknote, Bike, Check, Info, Plus, ShoppingBag, Store, UserRound } from "lucide-react";
-import { cartSubtotal, loadProfile, markJustPlaced, reconcileLines, saveOrder, saveProfile, useCart } from "@/lib/cart";
+import { cartNotice, cartSubtotal, loadProfile, markJustPlaced, reconcileLines, saveOrder, saveProfile, useCart, type CartNotice } from "@/lib/cart";
 import { money } from "@/lib/menu";
 import { lebaneseMobileNational } from "@/lib/phone";
 import { fill, sizeLabel, type Locale } from "@/lib/i18n";
@@ -49,10 +49,10 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   // Reconcile once against the live menu and write it back, so every count on the page agrees.
   const reconciled = useMemo(() => reconcileLines(storeLines, menu), [storeLines, menu]);
   const lines = reconciled.lines;
-  const [notice, setNotice] = useState<"removed" | "repriced" | null>(null);
+  const [notice, setNotice] = useState<CartNotice>(null);
   useEffect(() => {
-    if (reconciled.removed || reconciled.repriced) {
-      setNotice(reconciled.removed ? "removed" : "repriced");
+    if (reconciled.removed || reconciled.repriced || reconciled.extrasDropped) {
+      setNotice(cartNotice(reconciled));
       useCart.setState({ lines: reconciled.lines });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,7 +301,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
           </div>
         </div>
 
-        {notice && <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-ink">{notice === "removed" ? t.cart.removedItems : t.cart.pricesUpdated}</p>}
+        {notice && <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-ink">{notice === "removed" ? t.cart.removedItems : notice === "extras" ? t.cart.extrasRemoved : t.cart.pricesUpdated}</p>}
         {problems.map((p) => <p key={p} data-problem className="rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700">{p}</p>)}
 
         {/* 1 — How */}

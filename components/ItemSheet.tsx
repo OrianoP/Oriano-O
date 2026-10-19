@@ -32,8 +32,9 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
   const showExtras = allowsExtras(p);
   const showNotes = allowsNotes(p);
   // "Complete your meal" is an offer, not an extra: its own card, with a drink to choose.
-  const meal = showExtras ? p.addons.find((a) => a.category === "combo") : undefined;
-  const others = p.addons.filter((a) => a.category !== "combo");
+  const meal = showExtras ? p.addons.find((a) => a.category === "combo" && !a.soldOut) : undefined;
+  // Sold-out extras stay visible (greyed, last) so customers know they exist.
+  const others = p.addons.filter((a) => a.category !== "combo").sort((a, b) => Number(!!a.soldOut) - Number(!!b.soldOut));
   const paidExtras = others.filter((a) => addonPrice(a, size) > 0);
   const freeExtras = others.filter((a) => addonPrice(a, size) === 0);
   const [drinkId, setDrinkId] = useState<number | null>(null);
@@ -277,11 +278,13 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
                   {sec.list.map((a) => {
                     const price = addonPrice(a, size);
                     const on = addonIds.includes(a.id);
+                    const out = !!a.soldOut && !on;
                     return (
-                      <label key={a.id} className={`relative flex min-h-14 cursor-pointer flex-col justify-center rounded-2xl border-2 px-3 py-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${on ? "border-ink bg-ink text-white" : "border-line text-ink hover:border-line-strong"}`}>
-                        <input type="checkbox" checked={on} onChange={() => toggleAddon(a.id)} className="sr-only" />
-                        <span className="pe-5 text-sm font-semibold leading-snug">{extraName(a.name, t)}</span>
-                        {price > 0 && <span className={`text-xs tabular-nums ${on ? "text-white/75" : "text-muted"}`} dir="ltr">+{money(price)}</span>}
+                      <label key={a.id} data-testid={`extra-${a.id}`} className={`relative flex min-h-14 flex-col justify-center rounded-2xl border-2 px-3 py-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${out ? "cursor-not-allowed border-dashed border-line text-muted opacity-60" : on ? "cursor-pointer border-ink bg-ink text-white" : "cursor-pointer border-line text-ink hover:border-line-strong"}`}>
+                        <input type="checkbox" checked={on} disabled={out} onChange={() => toggleAddon(a.id)} className="sr-only" />
+                        <span className={`pe-5 text-sm font-semibold leading-snug ${out ? "line-through decoration-1" : ""}`}>{extraName(a.name, t)}</span>
+                        {out ? <span className="text-xs font-semibold text-brand-700">{t.menu.soldOut}</span>
+                          : price > 0 && <span className={`text-xs tabular-nums ${on ? "text-white/75" : "text-muted"}`} dir="ltr">+{money(price)}</span>}
                         {on && <Check className="absolute end-2.5 top-2.5 h-4 w-4" strokeWidth={3} aria-hidden />}
                       </label>
                     );

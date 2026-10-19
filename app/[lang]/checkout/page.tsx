@@ -7,7 +7,7 @@ import { withPhotos } from "@/lib/photos";
 
 // Opens instantly from the cached menu and settings (refreshed every minute); the form then
 // fetches the live open/closed status and delivery areas, and the POS re-checks everything on order.
-export const revalidate = 60;
+export const revalidate = 15; // sold-out changes from the POS show within seconds
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/checkout">): Promise<Metadata> {
   const { lang } = await params;

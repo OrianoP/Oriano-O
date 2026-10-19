@@ -18,8 +18,8 @@ import type { Messages } from "@/messages/en";
 import { Photo } from "./Photo";
 import { Item, Reveal, Stagger, spring } from "./motion";
 
-type Group = { title?: string; products: MenuProduct[] };
-type Section = { id: string; title: string; groups: Group[] };
+type Group = { title?: string; soldOut?: boolean; products: MenuProduct[] };
+type Section = { id: string; title: string; soldOut?: boolean; groups: Group[] };
 
 // Chef's picks when the POS hasn't flagged any product as featured.
 // Shown until the owner stars dishes in the POS (Menu → ☆). Old and current names both match.
@@ -54,11 +54,12 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
       const labels = menu.labels.filter((l) => l.categoryId === c.id && items.some((p) => p.labelId === l.id));
       const groups: Group[] = labels.length > 1
         ? [
-            ...labels.map((l) => ({ title: term(l.name, lang), products: items.filter((p) => p.labelId === l.id) })),
+            // A base marked sold out on the POS (e.g. White Base, out of ricotta) says so on its heading.
+            ...labels.map((l) => ({ title: term(l.name, lang), soldOut: !!l.soldOut, products: items.filter((p) => p.labelId === l.id) })),
             { products: items.filter((p) => !labels.some((l) => l.id === p.labelId)) },
           ].filter((g) => g.products.length)
         : [{ products: items }];
-      out.push({ id: slugify(c.name), title: term(c.name, lang), groups });
+      out.push({ id: slugify(c.name), title: term(c.name, lang), soldOut: !!c.soldOut, groups });
     }
     return out;
   }, [menu, lang]);
@@ -138,11 +139,12 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
             <div key={s.id} id={s.id} className="scroll-mt-[calc(8rem+env(safe-area-inset-top))] pt-10 sm:pt-14">
               <Reveal className="flex items-end gap-4">
                 <h3 className="font-display text-4xl leading-none text-ink sm:text-5xl">{s.title}</h3>
+                {s.soldOut && <SoldOutTag t={t} />}
                 <span className="mb-1.5 h-px flex-1 bg-line" />
               </Reveal>
               {s.groups.map((g, gi) => (
                 <div key={gi} className="mt-6">
-                  {g.title && <h4 className="mb-3 font-serif text-xl text-brand-700">{g.title}</h4>}
+                  {g.title && <h4 className="mb-3 flex flex-wrap items-center gap-2 font-serif text-xl text-brand-700">{g.title}{g.soldOut && !s.soldOut && <SoldOutTag t={t} />}</h4>}
                   <Stagger className={g.products.some((p) => p.imageUrl) ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"} gap={0.05}>
                     {g.products.map((p) => (
                       <Item key={p.id} as="li" className="list-none">
@@ -224,4 +226,9 @@ function CompactRow({ product: p, t, canOrder, onOpen }: { product: MenuProduct;
       {canOrder && !p.soldOut && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line-strong text-ink transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-white" aria-hidden><Plus className="h-4 w-4" /></span>}
     </motion.button>
   );
+}
+
+/** "Sold out today" pill on a whole base or category marked sold out in the POS. */
+function SoldOutTag({ t }: { t: Messages }) {
+  return <span className="mb-1 shrink-0 rounded-full bg-ink px-2.5 py-1 font-sans text-[11px] font-bold uppercase tracking-wider text-cream" data-testid="group-sold-out">{t.menu.soldOut}</span>;
 }

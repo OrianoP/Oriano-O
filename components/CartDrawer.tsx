@@ -38,8 +38,12 @@ export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Mes
   const hasItems = lines.length > 0;
   useEffect(() => { if (hasItems) router.prefetch(`/${lang}/checkout`); }, [hasItems, open, lang, router]);
 
-  // The notice is one-off: clear it when the drawer closes.
-  useEffect(() => { if (!open && notice) setNotice(null); }, [open, notice, setNotice]);
+  // The notice is one-off: it waits until the customer has opened the cart, and clears when they close it.
+  const seen = useRef(false);
+  useEffect(() => {
+    if (open && notice) seen.current = true;
+    if (!open && seen.current) { seen.current = false; setNotice(null); }
+  }, [open, notice, setNotice]);
 
   const subtotal = cartSubtotal(lines);
   const fromEnd = lang === "ar" ? "-100%" : "100%";
@@ -73,7 +77,7 @@ export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Mes
 
             {notice && (
               <p className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-ink">
-                {notice === "removed" ? t.cart.removedItems : t.cart.pricesUpdated}
+                {notice === "removed" ? t.cart.removedItems : notice === "extras" ? t.cart.extrasRemoved : t.cart.pricesUpdated}
               </p>
             )}
 

@@ -37,8 +37,8 @@ type CartState = {
   open: boolean;
   lastAdded: LastAdded | null;
   /** One-off message after the cart was reconciled against a fresh menu. */
-  notice: "removed" | "repriced" | null;
-  setNotice: (n: "removed" | "repriced" | null) => void;
+  notice: CartNotice;
+  setNotice: (n: CartNotice) => void;
   add: (line: Omit<CartLine, "key" | "quantity">, quantity: number) => void;
   setQuantity: (key: string, quantity: number) => void;
   remove: (key: string) => void;
@@ -59,10 +59,16 @@ export const dealPickNames = (picks: { product: { name: string }; sizeName: stri
   picks.map((p) => (p.sizeName ? `${p.product.name} (${short(p.sizeName)})` : p.product.name));
 const shortSize = (s: string) => (/xl|45/i.test(s) ? "XL" : /regular|30/i.test(s) ? "Regular" : s);
 
+export type CartNotice = "removed" | "extras" | "repriced" | null;
+/** The one message to show after the cart was checked against the menu. */
+export const cartNotice = (r: { removed: number; repriced: number; extrasDropped: number }): CartNotice =>
+  r.removed ? "removed" : r.extrasDropped ? "extras" : r.repriced ? "repriced" : null;
+
 /** Pure version of reconcile, so the checkout can preview changes without writing. */
-export function reconcileLines(lines: CartLine[], menu: Menu): { lines: CartLine[]; removed: number; repriced: number } {
+export function reconcileLines(lines: CartLine[], menu: Menu): { lines: CartLine[]; removed: number; repriced: number; extrasDropped: number } {
   let removed = 0;
   let repriced = 0;
+  let extrasDropped = 0;
   const next = lines.flatMap((l) => {
     if (l.deal) {
       const deal = menu.deals?.find((d) => d.id === l.deal!.dealId);
@@ -76,7 +82,9 @@ export function reconcileLines(lines: CartLine[], menu: Menu): { lines: CartLine
     if (!p || p.soldOut) { removed++; return []; }
     const size = p.sizes.length ? p.sizes.find((s) => s.id === l.sizeId) : null;
     if (p.sizes.length && (!size || size.soldOut)) { removed++; return []; }
-    const addons = p.addons.filter((a) => l.addonIds.includes(a.id));
+    // Extras marked sold out on the POS come off the line (the rest of the pizza stays).
+    const addons = p.addons.filter((a) => l.addonIds.includes(a.id) && !a.soldOut);
+    if (p.addons.some((a) => l.addonIds.includes(a.id) && a.soldOut)) extrasDropped++;
     const addonIds = addons.map((a) => a.id);
     if (l.halfProductId) {
       // The second half must still be on the menu, with the same base and that size.
@@ -100,7 +108,7 @@ export function reconcileLines(lines: CartLine[], menu: Menu): { lines: CartLine
     if (hit) hit.quantity = Math.min(MAX_QTY, hit.quantity + l.quantity);
     else merged.push({ ...l });
   }
-  return { lines: merged, removed, repriced };
+  return { lines: merged, removed, repriced, extrasDropped };
 }
 
 export const useCart = create<CartState>()(
@@ -135,7 +143,7 @@ export const useCart = create<CartState>()(
       dismissAdded: () => set({ lastAdded: null }),
       reconcile: (menu) => {
         const r = reconcileLines(get().lines, menu);
-        if (r.removed || r.repriced) set({ lines: r.lines, notice: r.removed ? "removed" : "repriced" });
+        if (r.removed || r.repriced || r.extrasDropped) set({ lines: r.lines, notice: cartNotice(r) });
         return { removed: r.removed, repriced: r.repriced };
       },
     }),

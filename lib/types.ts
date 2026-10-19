@@ -8,6 +8,8 @@ export type MenuAddon = {
   isFree: boolean;
   priceRegular: number;
   priceXl: number;
+  /** Marked sold out on the POS: shown but can't be added right now. */
+  soldOut?: boolean;
 };
 
 export type MenuSize = { id: number; name: string; price: number; soldOut?: boolean };
@@ -33,8 +35,9 @@ export type MenuProduct = {
 };
 
 export type Menu = {
-  categories: { id: number; name: string; slug: string; sortOrder: number | null }[];
-  labels: { id: number; categoryId: number | null; name: string; sortOrder: number | null }[];
+  categories: { id: number; name: string; slug: string; sortOrder: number | null; soldOut?: boolean }[];
+  /** Bases / groups. soldOut = everything on it is sold out (e.g. White Base when the ricotta runs out). */
+  labels: { id: number; categoryId: number | null; name: string; sortOrder: number | null; soldOut?: boolean }[];
   products: MenuProduct[];
   /** Combos and offers built in the POS (Menu → Deals), running today. */
   deals?: PublicDeal[];

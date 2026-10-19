@@ -63,7 +63,7 @@ export async function posFetch<T>(method: "GET" | "POST" | "PATCH" | "DELETE", p
 
 export async function getMenu(): Promise<Menu> {
   if (PREVIEW_MODE) return sampleMenu as Menu;
-  return withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu", { revalidate: 60, tags: ["menu"] }));
+  return withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu", { revalidate: 15, tags: ["menu"] }));
 }
 
 /**

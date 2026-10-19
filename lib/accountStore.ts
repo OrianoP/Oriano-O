@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { AccountMe, AccountState, SavedAddress } from "./account";
+import { SIGN_IN_ENABLED, type AccountMe, type AccountState, type SavedAddress } from "./account";
 import { lebaneseMobileNational } from "./phone";
 
 /**
@@ -95,6 +95,8 @@ export const useAccount = create<Store>((set, get) => {
 
     load: async () => {
       if (get().status !== "idle") return;
+      // Sign-in switched off: nothing to ask the server, addresses live on this phone.
+      if (!SIGN_IN_ENABLED) { set({ status: "ready", guestAddresses: readGuest() }); return; }
       set({ status: "loading", guestAddresses: readGuest() });
       try { const s = await api("GET", "me"); apply(s); set({ phoneSignIn: s.phoneSignIn }); } catch { set({ status: "ready" }); }
     },

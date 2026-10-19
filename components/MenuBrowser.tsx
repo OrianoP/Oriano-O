@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Plus } from "lucide-react";
 import { ItemSheet } from "@/components/ItemSheet";
@@ -27,6 +27,9 @@ const DEFAULT_PICKS = ["Pepperoni Overload Ranch", "Hot Pepperoni Goat Cheese", 
 
 export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: ShopConfig; lang: Locale; t: Messages }) {
   const [selected, setSelected] = useState<MenuProduct | null>(null);
+  // "Complete your meal" needs fries: hide it while every fries item is sold out.
+  const fries = menu.products.filter((x) => /\bfries\b/i.test(x.name));
+  const friesOut = fries.length > 0 && fries.every((x) => x.soldOut);
   const [selectedDeal, setSelectedDeal] = useState<PublicDeal | null>(null);
   const [active, setActive] = useState<string>("");
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -35,7 +38,8 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
   const canOrder = config.open;
 
   // Prices and availability may have changed since the cart was saved — fix it up quietly.
-  useEffect(() => { reconcile(menu); }, [menu, reconcile]);
+  // (Not against the bundled menu shown during a POS outage: it would strip deals and new items for good.)
+  useEffect(() => { if (!menu.offline) reconcile(menu); }, [menu, reconcile]);
 
   const picks = useMemo(() => {
     const available = menu.products.filter((p) => !p.soldOut);
@@ -63,6 +67,40 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
     }
     return out;
   }, [menu, lang]);
+
+  const top = useMemo(() => (
+    <>
+      <OfferSpotlight offers={offers} deals={menu.deals ?? []} products={menu.products} lang={lang} t={t} canOrder={canOrder} onOpen={setSelected} onOpenDeal={setSelectedDeal} />
+      <BestSellers picks={picks} t={t} canOrder={canOrder} onOpen={setSelected} />
+    </>
+  ), [offers, menu, lang, t, canOrder, picks]);
+  // The 70-odd cards don't depend on the active tab, the open sheet or the scroll position: build them once
+  // per menu, so tapping a dish or scrolling past a category doesn't re-render every card.
+  const list = useMemo(() => (
+        <div className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+          {sections.map((s) => (
+            <div key={s.id} id={s.id} className="scroll-mt-[calc(8rem+env(safe-area-inset-top))] pt-10 sm:pt-14">
+              <Reveal className="flex items-end gap-4">
+                <h3 className="font-display text-4xl leading-none text-ink sm:text-5xl">{s.title}</h3>
+                {s.soldOut && <SoldOutTag t={t} />}
+                <span className="mb-1.5 h-px flex-1 bg-line" />
+              </Reveal>
+              {s.groups.map((g, gi) => (
+                <div key={gi} className="mt-6">
+                  {g.title && <h4 className="mb-3 flex flex-wrap items-center gap-2 font-serif text-xl text-brand-700">{g.title}{g.soldOut && !s.soldOut && <SoldOutTag t={t} />}</h4>}
+                  <Stagger className={g.products.some((p) => p.imageUrl) ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"} gap={0.05}>
+                    {g.products.map((p) => (
+                      <Item key={p.id} as="li" className="list-none">
+                        {p.imageUrl ? <PhotoCard product={p} t={t} canOrder={canOrder} onOpen={setSelected} /> : <CompactRow product={p} t={t} canOrder={canOrder} onOpen={setSelected} />}
+                      </Item>
+                    ))}
+                  </Stagger>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+  ), [sections, t, canOrder]);
 
   useEffect(() => {
     const els = sections.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
@@ -103,8 +141,7 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
 
   return (
     <>
-      <OfferSpotlight offers={offers} deals={menu.deals ?? []} products={menu.products} lang={lang} t={t} canOrder={canOrder} onOpen={setSelected} onOpenDeal={setSelectedDeal} />
-      <BestSellers picks={picks} t={t} canOrder={canOrder} onOpen={setSelected} />
+      {top}
 
       <section id="menu" className="scroll-mt-[calc(4rem+env(safe-area-inset-top))] pt-14 sm:pt-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -134,33 +171,11 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
           <div className="h-px bg-line" />
         </div>
 
-        <div className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
-          {sections.map((s) => (
-            <div key={s.id} id={s.id} className="scroll-mt-[calc(8rem+env(safe-area-inset-top))] pt-10 sm:pt-14">
-              <Reveal className="flex items-end gap-4">
-                <h3 className="font-display text-4xl leading-none text-ink sm:text-5xl">{s.title}</h3>
-                {s.soldOut && <SoldOutTag t={t} />}
-                <span className="mb-1.5 h-px flex-1 bg-line" />
-              </Reveal>
-              {s.groups.map((g, gi) => (
-                <div key={gi} className="mt-6">
-                  {g.title && <h4 className="mb-3 flex flex-wrap items-center gap-2 font-serif text-xl text-brand-700">{g.title}{g.soldOut && !s.soldOut && <SoldOutTag t={t} />}</h4>}
-                  <Stagger className={g.products.some((p) => p.imageUrl) ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"} gap={0.05}>
-                    {g.products.map((p) => (
-                      <Item key={p.id} as="li" className="list-none">
-                        {p.imageUrl ? <PhotoCard product={p} t={t} canOrder={canOrder} onOpen={() => setSelected(p)} /> : <CompactRow product={p} t={t} canOrder={canOrder} onOpen={() => setSelected(p)} />}
-                      </Item>
-                    ))}
-                  </Stagger>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
+        {list}
       </section>
 
       <AnimatePresence>
-        {selected && <ItemSheet key={selected.id} product={selected} lang={lang} t={t} canOrder={canOrder} onClose={() => setSelected(null)} drinks={drinksFirst(menu.products.filter((d) => itemKind(d) === "drink" && !d.soldOut))} halfOptions={halfPartners(selected, menu)} />}
+        {selected && <ItemSheet key={selected.id} product={selected} lang={lang} t={t} canOrder={canOrder} onClose={() => setSelected(null)} drinks={drinksFirst(menu.products.filter((d) => itemKind(d) === "drink" && !d.soldOut))} halfOptions={halfPartners(selected, menu)} friesOut={friesOut} />}
         {selectedDeal && <DealSheet key={`d${selectedDeal.id}`} deal={selectedDeal} menu={menu} lang={lang} t={t} canOrder={canOrder} onClose={() => setSelectedDeal(null)} />}
       </AnimatePresence>
       <AddedToast t={t} />
@@ -180,18 +195,20 @@ function Price({ p, t }: { p: MenuProduct; t: Messages }) {
   );
 }
 
-function PhotoCard({ product: p, t, canOrder, onOpen }: { product: MenuProduct; t: Messages; canOrder: boolean; onOpen: () => void }) {
+type CardProps = { product: MenuProduct; t: Messages; canOrder: boolean; onOpen: (p: MenuProduct) => void };
+
+const PhotoCard = memo(function PhotoCard({ product: p, t, canOrder, onOpen }: CardProps) {
   const desc = describe(p.description, t);
   return (
     <motion.button
-      onClick={onOpen}
+      onClick={() => onOpen(p)}
       data-testid={`menu-item-${p.id}`}
       whileHover={{ y: -4 }}
       whileTap={{ scale: 0.985 }}
       transition={spring}
       className={`group flex w-full flex-col overflow-hidden rounded-3xl border border-line bg-surface text-start shadow-soft hover:shadow-lift ${p.soldOut ? "opacity-70" : ""}`}
     >
-      <Photo src={p.imageUrl!} alt={p.name} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="menu-photo aspect-[4/3]" imgClassName={`transition-transform duration-700 group-hover:scale-[1.05] ${p.soldOut ? "grayscale" : ""}`} />
+      <Photo src={p.imageUrl!} alt={p.name} fill fetchPriority="low" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="menu-photo aspect-[4/3]" imgClassName={`transition-transform duration-700 group-hover:scale-[1.05] ${p.soldOut ? "grayscale" : ""}`} />
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <span className="font-display text-[1.7rem] leading-none text-ink">{p.name}</span>
@@ -207,13 +224,13 @@ function PhotoCard({ product: p, t, canOrder, onOpen }: { product: MenuProduct; 
       </div>
     </motion.button>
   );
-}
+});
 
-function CompactRow({ product: p, t, canOrder, onOpen }: { product: MenuProduct; t: Messages; canOrder: boolean; onOpen: () => void }) {
+const CompactRow = memo(function CompactRow({ product: p, t, canOrder, onOpen }: CardProps) {
   const desc = describe(p.description, t);
   return (
     <motion.button
-      onClick={onOpen}
+      onClick={() => onOpen(p)}
       data-testid={`menu-item-${p.id}`}
       whileTap={{ scale: 0.985 }}
       className={`group flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-start hover:border-line-strong hover:shadow-soft ${p.soldOut ? "opacity-70" : ""}`}
@@ -226,7 +243,7 @@ function CompactRow({ product: p, t, canOrder, onOpen }: { product: MenuProduct;
       {canOrder && !p.soldOut && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line-strong text-ink transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-white" aria-hidden><Plus className="h-4 w-4" /></span>}
     </motion.button>
   );
-}
+});
 
 /** "Sold out today" pill on a whole base or category marked sold out in the POS. */
 function SoldOutTag({ t }: { t: Messages }) {

@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { MAX_QTY, cartCount, cartSubtotal, useCart } from "@/lib/cart";
+import { cartCount, cartSubtotal, lineMax, useCart } from "@/lib/cart";
 import { money, type CartSuggestion } from "@/lib/menu";
 import { sizeLabel, type Locale } from "@/lib/i18n";
 import type { Messages } from "@/messages/en";
 import { Photo } from "./Photo";
 import { spring } from "./motion";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useBackClose, useDialog } from "@/lib/useSheet";
 
 export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Messages; suggestions?: CartSuggestion[] }) {
   const { lines, open, setOpen, setQuantity, notice, setNotice, add } = useCart();
@@ -22,16 +23,11 @@ export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Mes
   const panel = useRef<HTMLElement>(null);
   useEffect(() => setMounted(true), []);
 
-  useEffect(() => {
-    if (!open) return;
-    const opener = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    panel.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; opener?.focus?.({ preventScroll: true }); };
-  }, [open, setOpen]);
+  // Lock the page, keep focus inside, Escape and the phone's back button close it.
+  const shown = mounted && open;
+  useDialog(shown, panel, () => setOpen(false));
+  const release = useBackClose(shown, () => setOpen(false));
+  const onCheckout = usePathname()?.endsWith("/checkout") ?? false;
 
   // Checkout opens instantly: fetch it in the background as soon as there's something in the cart.
   const router = useRouter();
@@ -122,7 +118,7 @@ export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Mes
                             {l.quantity === 1 ? <Trash2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
                           </button>
                           <span className="w-7 text-center text-sm font-semibold tabular-nums">{l.quantity}</span>
-                          <button onClick={() => setQuantity(l.key, l.quantity + 1)} disabled={l.quantity >= MAX_QTY} className="grid h-10 w-10 place-items-center rounded-e-full text-ink hover:bg-paper-2 disabled:opacity-30" aria-label={t.item.increase}>
+                          <button onClick={() => setQuantity(l.key, l.quantity + 1)} disabled={l.quantity >= lineMax(l)} className="grid h-10 w-10 place-items-center rounded-e-full text-ink hover:bg-paper-2 disabled:opacity-30" aria-label={t.item.increase}>
                             <Plus className="h-4 w-4" />
                           </button>
                         </div>
@@ -156,9 +152,15 @@ export function CartDrawer({ lang, t, suggestions = [] }: { lang: Locale; t: Mes
                   <span className="font-display text-3xl text-ink">{money(subtotal)}</span>
                 </div>
                 <p className="text-xs text-muted">{t.cart.deliveryNote}</p>
+                {/* replace: checkout takes the cart's history entry, so Back from checkout returns to the menu */}
                 <Link
                   href={`/${lang}/checkout`}
-                  onClick={() => setOpen(false)}
+                  replace
+                  onClick={(e) => {
+                    // Already on the checkout: just close the cart (its history entry goes with it).
+                    if (onCheckout) { e.preventDefault(); setOpen(false); return; }
+                    release(); setOpen(false);
+                  }}
                   className="flex h-13 items-center justify-center gap-2 rounded-full bg-brand text-base font-semibold text-white shadow-glow hover:bg-brand-600"
                 >
                   {t.cart.checkout} <ArrowRight className="h-4 w-4 rtl:rotate-180" />

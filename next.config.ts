@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
     // 85 for the big dish photos (the default 75 looked soft on the large story and hero photos).
     qualities: [75, 85],
     localPatterns: [{ pathname: "/photos/**" }, { pathname: "/**", search: "" }],
+    // AVIF first (smaller), WebP for older browsers.
+    formats: ["image/avif", "image/webp"],
+    // Optimised photos are kept a day: dish photos change URL ("?v=") when replaced; a day is safe for the rest.
+    minimumCacheTTL: 86400,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

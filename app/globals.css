@@ -60,9 +60,10 @@
     0%, 100% { box-shadow: 0 0 0 0 rgb(62 207 106 / 0.55); }
     60% { box-shadow: 0 0 0 7px rgb(62 207 106 / 0); }
   }
+  /* Moves a highlight layer (transform only, so it runs on the compositor, not a repaint every frame). */
   @keyframes shimmer {
-    from { background-position: 200% 0; }
-    to { background-position: -200% 0; }
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
   }
 }
 
@@ -123,9 +124,13 @@ html[lang="ar"] body {
 }
 
 /* Image skeleton until the photo arrives. */
-.img-skeleton {
-  background: linear-gradient(100deg, var(--color-paper-2) 30%, var(--color-paper-3) 50%, var(--color-paper-2) 70%);
-  background-size: 200% 100%;
+.img-skeleton { background: var(--color-paper-2); }
+.img-skeleton::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, var(--color-paper-3) 50%, transparent 70%);
   animation: var(--animate-shimmer);
 }
 

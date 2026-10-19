@@ -54,6 +54,8 @@ async function handle(req: NextRequest, path: string[]) {
     // ── Who am I ──
     if (first === "me" && req.method === "GET") {
       if (!tok) {
+        // Sign-in off: answer right away instead of asking the POS.
+        if (!SIGN_IN_ENABLED) return NextResponse.json({ signedIn: false, me: null, signInAvailable: false, phoneSignIn: false } satisfies AccountState, { headers: { "Cache-Control": "no-store" } });
         const avail = await posFetch<{ signIn: boolean }>("GET", "/api/public/account/available").catch(() => ({ signIn: false }));
         return NextResponse.json({ signedIn: false, me: null, signInAvailable: SIGN_IN_ENABLED && (avail.signIn || !!GOOGLE_CLIENT_ID), phoneSignIn: SIGN_IN_ENABLED && avail.signIn } satisfies AccountState, { headers: { "Cache-Control": "no-store" } });
       }
@@ -61,7 +63,8 @@ async function handle(req: NextRequest, path: string[]) {
       return NextResponse.json({ signedIn: true, me: toMe(me), ...ON } satisfies AccountState, { headers: { "Cache-Control": "no-store" } });
     }
 
-    // ── Sign in ──
+    // ── Sign in ── (switched off on this site: nobody can trigger WhatsApp codes or sign-ins by script)
+    if (!SIGN_IN_ENABLED && ["start", "verify", "google"].includes(first)) return fail(404, "unavailable", "Sign-in isn't available.");
     if (first === "start" && req.method === "POST") {
       if (limited(`acct-start:${ip}`, 6, 10 * 60_000)) return fail(429, "rate", "Too many codes requested. Please wait a few minutes.");
       const r = await posFetch<{ sent: boolean; channel: string; devCode?: string }>("POST", "/api/public/account/start", { body: { phone: String(body?.phone || ""), lang: body?.lang === "ar" ? "ar" : "en" }, customerIp: ip });

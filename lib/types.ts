@@ -41,6 +41,8 @@ export type Menu = {
   products: MenuProduct[];
   /** Combos and offers built in the POS (Menu → Deals), running today. */
   deals?: PublicDeal[];
+  /** The bundled browse-only menu shown while the POS can't be reached: never used to fix up carts. */
+  offline?: boolean;
 };
 
 export type DayHours = { open: string; close: string; closed?: boolean };

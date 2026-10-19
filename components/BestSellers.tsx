@@ -38,7 +38,7 @@ export function BestSellers({ picks, t, canOrder, onOpen }: { picks: MenuProduct
               className="group relative block w-full overflow-hidden rounded-3xl bg-coal text-start text-cream shadow-lift"
             >
               {p.imageUrl ? (
-                <Photo src={p.imageUrl} alt={p.name} fill sizes="(max-width: 640px) 78vw, (max-width: 1024px) 50vw, 25vw" className="aspect-[4/5]" imgClassName="transition-transform duration-700 group-hover:scale-[1.06]" />
+                <Photo src={p.imageUrl} alt={p.name} fill fetchPriority="low" sizes="(max-width: 640px) 78vw, (max-width: 1024px) 50vw, 25vw" className="aspect-[4/5]" imgClassName="transition-transform duration-700 group-hover:scale-[1.06]" />
               ) : (
                 <div className="aspect-[4/5] oven-glow" />
               )}

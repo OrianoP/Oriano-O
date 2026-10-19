@@ -15,10 +15,12 @@ import { MotionProvider } from "@/components/motion";
 // Oswald is cut from Alternate Gothic, the condensed gothic of New York street and subway signage:
 // bold and tight without being a novelty face. An italic serif for the human touch, Inter for reading, Plex Arabic for Arabic.
 const display = Oswald({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-display-face", display: "swap" });
-const serif = Fraunces({ subsets: ["latin"], style: ["italic"], weight: ["400", "500"], variable: "--font-serif-face", display: "swap" });
+// Not preloaded: Fraunces (one italic word in the hero) and the Arabic face (only on /ar) would otherwise
+// compete with the hero photo on every page. Both still swap in with metric-matched fallbacks (no layout shift).
+const serif = Fraunces({ subsets: ["latin"], style: ["italic"], weight: ["400", "500"], variable: "--font-serif-face", display: "swap", preload: false });
 // Body text: a warm grotesque with a bit of hand-made character (pairs with Oswald headlines).
 const inter = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const arabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "500", "600", "700"], variable: "--font-arabic-face", display: "swap" });
+const arabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "500", "600", "700"], variable: "--font-arabic-face", display: "swap", preload: false });
 
 export function generateStaticParams() {
   return LOCALES.map((lang) => ({ lang }));
@@ -38,17 +40,12 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
       "pizza Jounieh", "pizza Kaslik", "best pizza Lebanon", "Oriano Pizza",
       "بيتزا نيويورك لبنان", "بيتزا ذوق مكايل", "توصيل بيتزا",
     ],
-    alternates: {
-      canonical: `/${lang}`,
-      languages: { en: "/en", ar: "/ar", "x-default": "/en" },
-    },
     openGraph: {
       type: "website",
       siteName: "Oriano Pizza",
       title: t.meta.title,
       description: t.meta.description,
       locale: lang === "ar" ? "ar_LB" : "en_LB",
-      url: `/${lang}`,
     },
     twitter: { card: "summary_large_image", title: t.meta.title, description: t.meta.description },
     icons: {
@@ -79,6 +76,8 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       <head>
         {/* Preview of a new photo look on this device only: ?look=corner turns it on, ?look=classic undoes it. */}
         <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
+        {/* Without JavaScript the entrance animations never run: show their end state. */}
+        <noscript><style>{`[style*="opacity:0"]{opacity:1!important;transform:none!important}.img-skeleton img{opacity:1!important}.img-skeleton::before{display:none}`}</style></noscript>
       </head>
       <body className="flex min-h-dvh flex-col">
         <MotionProvider>
@@ -88,7 +87,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           <SiteHeader lang={lang} t={t} config={config} />
           <main id="main" className="flex-1">{children}</main>
           <SiteFooter lang={lang} t={t} config={config} />
-          <CartDrawer lang={lang} t={t} suggestions={cartSuggestions(menu)} />
+          <CartDrawer lang={lang} t={t} suggestions={menu.offline ? [] : cartSuggestions(menu)} />
           <AccountSheet lang={lang} t={t} zones={config?.zones ?? []} />
         </MotionProvider>
       </body>

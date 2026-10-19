@@ -1,7 +1,7 @@
 "use client";
 
-import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
-import { useRef, type ReactNode } from "react";
+import { MotionConfig, motion, useInView, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /** Honours the OS "reduce motion" setting for every animation on the site. */
 export function MotionProvider({ children }: { children: ReactNode }) {
@@ -12,17 +12,37 @@ export const spring = { type: "spring", stiffness: 300, damping: 32, mass: 0.9 }
 export const softSpring = { type: "spring", stiffness: 180, damping: 26 } as const;
 export const easeOut = [0.16, 1, 0.3, 1] as const;
 
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * Scroll-reveal that never hides server-rendered content: the HTML arrives visible (fast first paint, and
+ * still readable if a script fails). After hydration, only what is still below the fold is tucked away
+ * (off screen, so nobody sees it go) and then fades/rises in as it scrolls into view, as before.
+ */
+function useReveal(once: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  const inView = useInView(ref, { once, margin: "0px 0px -8% 0px" });
+  const [armed, setArmed] = useState(false);
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.92) setArmed(true);
+  }, []);
+  return { ref, show: !armed || inView };
+}
+const instant = { duration: 0 } as const;
+
 /** Fades + rises content into view the first time it scrolls on screen. */
 export function Reveal({ children, delay = 0, y = 22, className, as = "div", once = true }: {
   children: ReactNode; delay?: number; y?: number; className?: string; as?: "div" | "section" | "li" | "p" | "span"; once?: boolean;
 }) {
-  const M = motion[as];
+  const M = motion[as] as typeof motion.div;
+  const { ref, show } = useReveal(once);
   return (
     <M
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once, margin: "0px 0px -8% 0px" }}
-      transition={{ duration: 0.7, ease: easeOut, delay }}
+      ref={ref as RefObject<HTMLDivElement>}
+      initial={false}
+      animate={show ? { opacity: 1, y: 0 } : { opacity: 0, y }}
+      transition={show ? { duration: 0.7, ease: easeOut, delay } : instant}
       className={className}
     >
       {children}
@@ -32,11 +52,12 @@ export function Reveal({ children, delay = 0, y = 22, className, as = "div", onc
 
 /** Staggers its children (each wrapped in <Item>) as the group enters view. */
 export function Stagger({ children, className, gap = 0.07 }: { children: ReactNode; className?: string; gap?: number }) {
+  const { ref, show } = useReveal(true);
   return (
     <motion.div
-      initial="hidden"
-      whileInView="show"
-      viewport={{ once: true, margin: "0px 0px -8% 0px" }}
+      ref={ref as RefObject<HTMLDivElement>}
+      initial={false}
+      animate={show ? "show" : "hidden"}
       variants={{ hidden: {}, show: { transition: { staggerChildren: gap } } }}
       className={className}
     >
@@ -45,9 +66,9 @@ export function Stagger({ children, className, gap = 0.07 }: { children: ReactNo
   );
 }
 export function Item({ children, className, as = "div" }: { children: ReactNode; className?: string; as?: "div" | "li" }) {
-  const M = motion[as];
+  const M = motion[as] as typeof motion.div;
   return (
-    <M variants={{ hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: easeOut } } }} className={className}>
+    <M variants={{ hidden: { opacity: 0, y: 18, transition: instant }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: easeOut } } }} className={className}>
       {children}
     </M>
   );
@@ -68,12 +89,13 @@ export function Parallax({ children, className, amount = 60 }: { children: React
 
 /** Number that counts up when it scrolls into view (e.g. "45"). */
 export function Pop({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
+  const { ref, show } = useReveal(true);
   return (
     <motion.span
-      initial={{ opacity: 0, scale: 0.85 }}
-      whileInView={{ opacity: 1, scale: 1 }}
-      viewport={{ once: true }}
-      transition={{ ...spring, delay }}
+      ref={ref as RefObject<HTMLSpanElement>}
+      initial={false}
+      animate={show ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 }}
+      transition={show ? { ...spring, delay } : instant}
       className={className}
     >
       {children}

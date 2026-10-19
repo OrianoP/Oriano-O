@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { useAccount } from "@/lib/accountStore";
-import { formatLebaneseMobile, lebaneseMobileNational } from "@/lib/phone";
+import { formatLebaneseMobile, lebaneseMobileNational, toAsciiDigits } from "@/lib/phone";
 import { fill, type Locale } from "@/lib/i18n";
 import type { Messages } from "@/messages/en";
 
@@ -52,7 +52,7 @@ export function SignInForm({ lang, t, initialPhone = "", initialName = "", onDon
             <div dir="ltr" className="flex h-12 overflow-hidden rounded-xl border border-line bg-surface focus-within:border-ink">
               <span className="grid place-items-center border-e border-line bg-paper px-3 text-sm font-medium text-muted">+961</span>
               <input id="signin-phone" type="tel" inputMode="tel" autoComplete="tel-national" value={phone} placeholder="03 123 456"
-                onChange={(e) => setPhone(e.target.value.replace(/[^\d\s+()-]/g, "").slice(0, 20))} className="w-0 min-w-0 flex-1 px-3 text-ink outline-none" />
+                onChange={(e) => setPhone(toAsciiDigits(e.target.value).replace(/[^\d\s+()-]/g, "").slice(0, 20))} className="w-0 min-w-0 flex-1 px-3 text-ink outline-none" />
             </div>
           </div>
           <div>
@@ -71,7 +71,7 @@ export function SignInForm({ lang, t, initialPhone = "", initialName = "", onDon
             <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="signin-code">{a.code}</label>
             <input
               id="signin-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={code} placeholder="••••••"
-              onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void check(v); }}
+              onChange={(e) => { const v = toAsciiDigits(e.target.value).replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void check(v); }}
               className={`${field} text-center font-display text-3xl tracking-[0.5em]`}
               data-testid="signin-code"
             />

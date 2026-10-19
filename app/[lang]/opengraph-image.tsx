@@ -12,8 +12,8 @@ export default async function OgImage() {
   const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
   let photoSrc: string | null = null;
   try {
-    const photo = await readFile(path.join(process.cwd(), "public/photos/hero.webp"));
-    photoSrc = `data:image/webp;base64,${photo.toString("base64")}`;
+    const photo = await readFile(path.join(process.cwd(), "public/photos/hero-og.jpg"));
+    photoSrc = `data:image/jpeg;base64,${photo.toString("base64")}`;
   } catch {}
   return new ImageResponse(
     (

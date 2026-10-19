@@ -32,7 +32,11 @@ const COPY: Record<Locale, { title: string; updated: string; sections: [string, 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
   if (!hasLocale(lang)) return {};
-  return { title: COPY[lang].title };
+  return {
+    title: COPY[lang].title,
+    alternates: { canonical: `/${lang}/privacy`, languages: { en: "/en/privacy", ar: "/ar/privacy", "x-default": "/en/privacy" } },
+    openGraph: { type: "website", siteName: "Oriano Pizza", title: COPY[lang].title, locale: lang === "ar" ? "ar_LB" : "en_LB", url: `/${lang}/privacy` },
+  };
 }
 
 export default async function PrivacyPage({ params }: { params: Promise<{ lang: string }> }) {

@@ -48,19 +48,22 @@ export function sizeLabel(name: string, locale: Locale) {
   return name.replace(/^Regular/i, "عادي").replace(/cm/g, " سم");
 }
 
+// Arabic wording with Western digits, matching the prices, minutes and sizes on the Arabic pages.
+const AR_LOCALE = "ar-LB-u-nu-latn";
+
 /** Clock time in Beirut, in the visitor's language. Same output on server and client. */
 export function formatTime(d: Date | string, locale: Locale) {
-  return new Date(d).toLocaleTimeString(locale === "ar" ? "ar-LB" : "en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  return new Date(d).toLocaleTimeString(locale === "ar" ? AR_LOCALE : "en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 }
 export function formatDateTime(d: Date | string, locale: Locale) {
-  return new Date(d).toLocaleString(locale === "ar" ? "ar-LB" : "en-GB", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" });
+  return new Date(d).toLocaleString(locale === "ar" ? AR_LOCALE : "en-GB", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" });
 }
 
-/** "12:00" → localized "12:00 PM" / "١٢:٠٠ م" without needing a date. */
+/** "12:00" → localized "12:00 PM" / "12:00 م" without needing a date. */
 export function formatClock(hhmm: string, locale: Locale) {
   const [h, m] = hhmm.split(":").map(Number);
   const d = new Date(Date.UTC(2024, 0, 1, h, m));
-  return d.toLocaleTimeString(locale === "ar" ? "ar-LB" : "en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleTimeString(locale === "ar" ? AR_LOCALE : "en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
 }
 
 const toMinutes = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return (h || 0) * 60 + (m || 0); };

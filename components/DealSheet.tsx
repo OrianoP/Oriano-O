@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { ArrowLeft, Check, Flame, Minus, Plus, X } from "lucide-react";
-import { MAX_QTY, dealPickNames, useCart } from "@/lib/cart";
+import { MAX_DEAL_QTY, dealPickNames, useCart } from "@/lib/cart";
 import { dealTag, dealTotal, pricePicks, type DealPick, type PublicDeal } from "@/lib/deals";
 import { money } from "@/lib/menu";
 import { fill, sizeLabel, type Locale } from "@/lib/i18n";
 import type { Menu, MenuProduct } from "@/lib/types";
 import type { Messages } from "@/messages/en";
+import { useBackClose, useDialog } from "@/lib/useSheet";
 import { Photo } from "./Photo";
 import { DealPicture, dealPriceText } from "./OfferSpotlight";
 import { spring } from "./motion";
@@ -55,13 +56,10 @@ export function DealSheet({ deal, menu, lang, t, canOrder, onClose }: {
   const normal = priced ? priced.reduce((n, p) => n + p.normal, 0) : null;
 
   useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [at]);
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+  // Lock the page, keep focus inside, Escape and the back button close it.
+  const present = useIsPresent();
+  useDialog(present, panel, onClose);
+  useBackClose(present, onClose);
 
   const advance = (next: Slot[], from: number) => {
     const later = choosable.find((i) => i > from && !done(next[i]));
@@ -116,7 +114,7 @@ export function DealSheet({ deal, menu, lang, t, canOrder, onClose }: {
               <p className="flex items-center gap-1 font-display text-xs tracking-[0.16em] text-brand"><Flame className="h-3.5 w-3.5" /> {dealTag(deal, lang) || dealPriceText(deal, t)}</p>
               <h2 id="deal-title" className="truncate font-display text-2xl leading-tight text-ink">{name}</h2>
             </div>
-            <button onClick={onClose} className="grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-paper-2" aria-label={t.item.close}><X className="h-5 w-5" /></button>
+            <button onClick={onClose} data-autofocus className="grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-paper-2" aria-label={t.item.close}><X className="h-5 w-5" /></button>
           </div>
           {choosable.length > 0 && (
             <div className="flex gap-1 px-4 pb-3 pt-2 sm:px-5" aria-hidden>
@@ -170,7 +168,7 @@ export function DealSheet({ deal, menu, lang, t, canOrder, onClose }: {
             <div className="flex items-center rounded-full border border-line" role="group" aria-label={t.item.quantity}>
               <button className="grid h-12 w-11 place-items-center text-ink disabled:opacity-30" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label={t.item.decrease}><Minus className="h-4 w-4" /></button>
               <span className="w-5 text-center font-semibold tabular-nums">{qty}</span>
-              <button className="grid h-12 w-11 place-items-center text-ink disabled:opacity-30" onClick={() => setQty((q) => Math.min(MAX_QTY, q + 1))} disabled={qty >= MAX_QTY} aria-label={t.item.increase}><Plus className="h-4 w-4" /></button>
+              <button className="grid h-12 w-11 place-items-center text-ink disabled:opacity-30" onClick={() => setQty((q) => Math.min(MAX_DEAL_QTY, q + 1))} disabled={qty >= MAX_DEAL_QTY} aria-label={t.item.increase}><Plus className="h-4 w-4" /></button>
             </div>
           )}
           {at === -1 ? (

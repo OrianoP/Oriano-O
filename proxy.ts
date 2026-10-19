@@ -9,6 +9,13 @@ const LOCALES = ["en", "ar"];
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (LOCALES.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`))) return;
+  // /EN, /Ar/privacy… → the lowercase address, permanently (one URL per page for search engines).
+  const m = pathname.match(/^\/(en|ar)(?=\/|$)/i);
+  if (m) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/${m[1].toLowerCase()}${pathname.slice(m[0].length)}`;
+    return NextResponse.redirect(url, 308);
+  }
 
   const saved = request.cookies.get("lang")?.value;
   const locale = saved === "ar" ? "ar" : "en";

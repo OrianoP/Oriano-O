@@ -39,7 +39,7 @@ export function DealPicture({ deal, products, className = "", sizes = "(max-widt
     <div className={`relative flex overflow-hidden ${className}`}>
       {pics.map((p, i) => (
         <div key={p.id} className={`relative min-w-0 flex-1 ${i ? "-ms-[6%]" : ""}`} style={{ clipPath: i ? "polygon(8% 0, 100% 0, 100% 100%, 0 100%)" : undefined }}>
-          <Photo src={p.imageUrl!} alt="" fill sizes="(max-width: 768px) 60vw, 360px" className="h-full w-full" />
+          <Photo src={p.imageUrl!} alt="" fill fetchPriority="low" sizes="(max-width: 768px) 60vw, 360px" className="h-full w-full" />
         </div>
       ))}
     </div>
@@ -116,7 +116,7 @@ export function OfferSpotlight({ offers, deals = [], products = [], lang = "en",
               >
                 <div className="relative">
                   {p.imageUrl
-                    ? <Photo src={p.imageUrl} alt={p.name} fill quality={85} sizes={single ? "(max-width: 768px) 100vw, 640px" : "(max-width: 640px) 88vw, 50vw"} className={picCls} imgClassName="transition-transform duration-700 group-hover:scale-[1.05]" />
+                    ? <Photo src={p.imageUrl} alt={p.name} fill quality={85} fetchPriority="low" sizes={single ? "(max-width: 768px) 100vw, 640px" : "(max-width: 640px) 88vw, 50vw"} className={picCls} imgClassName="transition-transform duration-700 group-hover:scale-[1.05]" />
                     : <div className="aspect-[16/10] oven-glow md:h-full" />}
                   <span className="absolute start-4 top-4 inline-flex max-w-[80%] items-center gap-1.5 truncate rounded-full bg-yolk px-3.5 py-1.5 font-display text-sm tracking-[0.08em] text-coal shadow-lift">
                     <Flame className="h-4 w-4 shrink-0" /> {p.offerTag}

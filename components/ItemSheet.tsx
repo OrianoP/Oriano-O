@@ -1,22 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Check, Minus, Plus, X } from "lucide-react";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { addonPrice, allowsExtras, allowsNotes, describe, extraName, halfName, halfUnitPrice, isXl, money, unitPrice } from "@/lib/menu";
 import { sizeLabel, type Locale } from "@/lib/i18n";
 import type { MenuProduct } from "@/lib/types";
 import type { Messages } from "@/messages/en";
+import { useBackClose, useDialog } from "@/lib/useSheet";
 import { Photo } from "./Photo";
 import { spring } from "./motion";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [], halfOptions = [] }: {
+export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [], halfOptions = [], friesOut = false }: {
   product: MenuProduct; lang: Locale; t: Messages; canOrder: boolean; onClose: () => void;
   drinks?: MenuProduct[]; // for "Complete your meal": the customer picks one
   halfOptions?: MenuProduct[]; // pizzas with the same base that can be the other half
+  friesOut?: boolean; // the meal's fries are sold out
 }) {
   const add = useCart((s) => s.add);
   const reduce = useReducedMotion();
@@ -32,7 +32,8 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
   const showExtras = allowsExtras(p);
   const showNotes = allowsNotes(p);
   // "Complete your meal" is an offer, not an extra: its own card, with a drink to choose.
-  const meal = showExtras ? p.addons.find((a) => a.category === "combo" && !a.soldOut) : undefined;
+  // Only offered while there are fries and at least one drink to pick.
+  const meal = showExtras && drinks.length > 0 && !friesOut ? p.addons.find((a) => a.category === "combo" && !a.soldOut) : undefined;
   // Sold-out extras stay visible (greyed, last) so customers know they exist.
   const others = p.addons.filter((a) => a.category !== "combo").sort((a, b) => Number(!!a.soldOut) - Number(!!b.soldOut));
   const paidExtras = others.filter((a) => addonPrice(a, size) > 0);
@@ -55,25 +56,11 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
   const each = halfEach ?? unitPrice(p, size, allowsExtras(p) ? addonIds : []);
   const desc = describe(p.description, t);
 
-  // Dialog behaviour: lock the page, trap Tab, Escape closes, focus returns to the opener.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const first = panel.current?.querySelector<HTMLElement>("[data-autofocus]");
-    first?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
-      if (e.key !== "Tab" || !panel.current) return;
-      const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
-      if (!items.length) return;
-      const [a, z] = [items[0], items[items.length - 1]];
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; opener?.focus?.({ preventScroll: true }); };
-  }, [onClose]);
+  // Dialog behaviour: lock the page, trap Tab, Escape closes, focus returns to the opener; the back button closes it.
+  // "Present" turns false as the closing animation starts, so the page is released right away.
+  const present = useIsPresent();
+  useDialog(present, panel, onClose);
+  useBackClose(present, onClose);
 
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -85,9 +72,12 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
   const toggleAddon = (id: number) => setAddonIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   const submit = () => {
+    // Kitchen note: always in English, whatever language the customer ordered in.
+    const drinkNote = mealOn && drink ? `Meal drink: ${drink.name}` : "";
     add({
       productId: p.id, sizeId: size?.id, addonIds: showExtras ? addonIds : [],
-      notes: [showNotes ? notes.trim() : "", mealOn && drink ? `${t.item.mealDrink}: ${drink.name}` : ""].filter(Boolean).join(" · "),
+      // The POS takes 200 characters per line: the meal drink always fits, the customer's own text gives way.
+      notes: [showNotes ? notes.trim().slice(0, drinkNote ? Math.max(0, 197 - drinkNote.length) : 200) : "", drinkNote].filter(Boolean).join(" · "),
       name: partner && halfEach !== null ? halfName(p, partner) : p.name, sizeName: size?.name,
       ...(partner && halfEach !== null ? { halfProductId: partner.id } : {}),
       addonNames: showExtras ? p.addons.filter((a) => addonIds.includes(a.id)).map((a) => (a.category === "combo" && drink ? `${a.name} (+ ${drink.name})` : a.name)) : [],
@@ -135,7 +125,7 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
         <div onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {p.imageUrl ? (
             <div className="relative">
-              <Photo src={p.imageUrl} alt={p.name} fill sizes="(max-width: 640px) 100vw, 576px" className="aspect-[16/10] sm:aspect-[3/2]" priority />
+              <Photo src={p.imageUrl} alt={p.name} fill sizes="(max-width: 640px) 100vw, 576px" className="aspect-[16/10] sm:aspect-[3/2]" preload fetchPriority="high" />
               {/* Half & half: the other pizza fills the right half of the photo */}
               {partner?.imageUrl && halfEach !== null && (
                 <div className="absolute inset-0 [clip-path:inset(0_0_0_50%)] rtl:[clip-path:inset(0_50%_0_0)]" data-testid="half-photo">
@@ -176,7 +166,7 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
                       <label key={s.id} className={`relative rounded-2xl border-2 px-4 py-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${s.soldOut ? "cursor-not-allowed border-line opacity-50" : on ? "cursor-pointer border-ink bg-paper" : "cursor-pointer border-line hover:border-line-strong"}`}>
                         <input type="radio" name="size" className="sr-only" checked={on} disabled={!!s.soldOut} onChange={() => setSizeId(s.id)} />
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="font-semibold text-ink">{sizeLabel(s.name, lang)}</span>
+                          <span className="whitespace-nowrap font-semibold text-ink">{sizeLabel(s.name, lang)}</span>
                           <span className="text-sm font-semibold tabular-nums text-ink">{money(partner ? halfUnitPrice(p, s, partner, []) ?? s.price : s.price)}</span>
                         </span>
                         {hint && <span className={`mt-1 block text-xs ${s.soldOut ? "font-semibold text-brand-700" : "text-muted"}`}>{hint}</span>}

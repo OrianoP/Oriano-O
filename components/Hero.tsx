@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowDown, ArrowRight, Flame, Phone } from "lucide-react";
 import { StatusPill } from "./StatusPill";
@@ -9,11 +10,22 @@ import type { Locale } from "@/lib/i18n";
 import type { ShopConfig } from "@/lib/types";
 import type { Messages } from "@/messages/en";
 
-const rise = (delay: number) => ({ initial: { opacity: 0, y: 28 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.9, ease: easeOut, delay } });
+// Rise only (no fade-in): the hero text is visible in the server HTML, before any script runs.
+const rise = (delay: number) => ({ initial: { y: 28 }, animate: { y: 0 }, transition: { duration: 0.9, ease: easeOut, delay } });
 
 export function Hero({ t, lang, config, preview, photo, offer }: { t: Messages; lang: Locale; config: ShopConfig; preview: boolean; photo: string | null; offer?: { tag: string; name: string; price: string } | null }) {
   const tel = `tel:${config.shopPhone.replace(/\s/g, "")}`;
   const ticker = [...t.hero.ticker, ...t.hero.ticker];
+  // The ticker only moves while it's on screen.
+  const tickerRef = useRef<HTMLDivElement>(null);
+  const [tickerOn, setTickerOn] = useState(true);
+  useEffect(() => {
+    const el = tickerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setTickerOn(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   return (
     <section className="oven-glow relative overflow-hidden text-cream">
       <div className="mx-auto grid min-h-[100svh] max-w-7xl grid-cols-1 items-center gap-8 px-4 pb-24 pt-[calc(5rem+env(safe-area-inset-top))] sm:gap-10 sm:pt-[calc(6rem+env(safe-area-inset-top))] sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-8 lg:pb-28">
@@ -26,7 +38,7 @@ export function Hero({ t, lang, config, preview, photo, offer }: { t: Messages; 
             </motion.a>
           )}
           <motion.p {...rise(0.05)} className="font-display text-xs tracking-[0.26em] text-yolk sm:text-sm">{t.hero.eyebrow}</motion.p>
-          <motion.h1 {...rise(0.15)} className="mt-5 font-display text-[clamp(3.6rem,13vw,8.75rem)] leading-[0.86] text-cream">
+          <motion.h1 initial={{ y: 28 }} animate={{ y: 0 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="mt-5 font-display text-[clamp(3.6rem,13vw,8.75rem)] leading-[0.86] text-cream">
             {t.hero.titleA}
             <span className="block">
               <span className="font-serif text-[0.92em] text-brand">{t.hero.titleB}</span>
@@ -54,12 +66,12 @@ export function Hero({ t, lang, config, preview, photo, offer }: { t: Messages; 
           </motion.div>
         </div>
 
-        <motion.div initial={{ opacity: 0, scale: 0.94, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 1.1, ease: easeOut, delay: 0.25 }} className="relative order-first lg:order-none">
+        <motion.div initial={{ scale: 0.94, y: 30 }} animate={{ scale: 1, y: 0 }} transition={{ duration: 1.1, ease: easeOut, delay: 0.25 }} className="relative order-first lg:order-none">
           {/* Red "heat" behind the plate */}
           <div aria-hidden className="absolute -inset-10 rounded-full bg-brand/25 blur-3xl" />
           <Parallax amount={40} className="relative aspect-[16/10] overflow-hidden rounded-[28px] sm:aspect-[4/3] sm:rounded-[32px] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)] ring-1 ring-white/10 lg:aspect-[5/4]">
             {photo ? (
-              <Image src={photo} alt="Oriano Pizza" fill priority quality={85} sizes="(max-width: 1024px) 100vw, 620px" className="scale-[1.12] object-cover" />
+              <Image src={photo} alt="Oriano Pizza" fill preload fetchPriority="high" quality={85} sizes="(max-width: 1024px) 100vw, 620px" className="scale-[1.12] object-cover" />
             ) : (
               <div className="h-full w-full oven-glow" />
             )}
@@ -78,7 +90,7 @@ export function Hero({ t, lang, config, preview, photo, offer }: { t: Messages; 
 
       {/* Ticker */}
       <div className="absolute inset-x-0 bottom-0 overflow-hidden border-t border-yolk/30 bg-yolk text-coal" dir="ltr" aria-hidden>
-        <div className="flex w-max animate-marquee whitespace-nowrap py-2.5 font-display text-sm tracking-[0.18em] motion-reduce:animate-none">
+        <div ref={tickerRef} style={{ animationPlayState: tickerOn ? "running" : "paused" }} className="flex w-max animate-marquee whitespace-nowrap py-2.5 font-display text-sm tracking-[0.18em] motion-reduce:animate-none">
           {ticker.map((x, i) => (
             <span key={i} className="flex items-center">
               <span className="px-5">{x}</span><span className="text-brand">✦</span>

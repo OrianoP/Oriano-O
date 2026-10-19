@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { placeOrder, PosError, warmPos } from "@/lib/pos";
 import { clientIp, limited, sameOrigin, verifyTurnstile } from "@/lib/guard";
 import { lebaneseMobileNational } from "@/lib/phone";
@@ -18,7 +19,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return fail(403, "origin", "Please order from the Oriano website.");
   const ip = clientIp(req);
-  if (limited(`order:${ip}`, 6, 10 * 60_000)) return fail(429, "rate", "Too many orders. Please wait a few minutes or call us.");
+  // Loose cap on raw attempts (bots hammering the route); real orders are counted below, once they pass the checks.
+  if (limited(`order-raw:${ip}`, 60, 10 * 60_000)) return fail(429, "rate", "Too many orders. Please wait a few minutes or call us.");
 
   let body: any;
   try {
@@ -31,8 +33,14 @@ export async function POST(req: NextRequest) {
   if (body?.website) return fail(400, "invalid", "Invalid request.");
   if (typeof body?.formMs !== "number" || body.formMs < 1200) return fail(400, "too_fast", "Please review your order and try again.");
   if (!(await verifyTurnstile(body?.turnstileToken, ip))) return fail(400, "captcha", "Please complete the security check.");
-  if (!lebaneseMobileNational(String(body?.customer?.phone || ""))) {
+  const national = lebaneseMobileNational(String(body?.customer?.phone || ""));
+  if (!national) {
     return fail(422, "phone", "Please enter a valid Lebanese mobile number (03, 70, 71, 76, 78, 79 or 81).");
+  }
+  // Only attempts that pass validation count. Many customers share a carrier IP (Alfa/Touch),
+  // so the per-IP ceiling is generous and each phone number has its own, tighter one.
+  if (limited(`order:${ip}`, 20, 10 * 60_000) || limited(`order-phone:${national}`, 6, 10 * 60_000)) {
+    return fail(429, "rate", "Too many orders. Please wait a few minutes or call us.");
   }
 
   // Forward only the fields the POS expects; it recalculates every price.
@@ -68,7 +76,11 @@ export async function POST(req: NextRequest) {
     const result = await placeOrder(order, ip);
     return NextResponse.json(result, { status: 201 });
   } catch (e) {
-    if (e instanceof PosError) return fail(e.status, e.code, e.message);
+    if (e instanceof PosError) {
+      // The cart no longer matches the menu: drop the cached menu so the checkout's refresh shows what changed.
+      if (["sold_out", "menu_changed", "half_base"].includes(e.code)) revalidateTag("menu", { expire: 0 });
+      return fail(e.status, e.code, e.message);
+    }
     return fail(500, "server", "Something went wrong. Please try again or call us.");
   }
 }

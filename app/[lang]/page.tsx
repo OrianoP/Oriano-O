@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { Hero } from "@/components/Hero";
@@ -14,6 +15,16 @@ import { dealTag } from "@/lib/deals";
 
 // Menu and shop status refresh from the POS in the background.
 export const revalidate = 15; // sold-out changes from the POS show within seconds
+
+export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
+  const { lang } = await params;
+  if (!hasLocale(lang)) return {};
+  const t = getMessages(lang);
+  return {
+    alternates: { canonical: `/${lang}`, languages: { en: "/en", ar: "/ar", "x-default": "/en" } },
+    openGraph: { type: "website", siteName: "Oriano Pizza", title: t.meta.title, description: t.meta.description, locale: lang === "ar" ? "ar_LB" : "en_LB", url: `/${lang}` },
+  };
+}
 
 function jsonLd(menu: Menu, config: ShopConfig, lang: string) {
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -60,7 +71,7 @@ function jsonLd(menu: Menu, config: ShopConfig, lang: string) {
           "@type": "MenuItem",
           name: p.name,
           description: cleanDescription(p.description) || undefined,
-          ...(p.imageUrl ? { image: `${SITE_URL}${p.imageUrl}` } : {}),
+          ...(p.imageUrl ? { image: new URL(p.imageUrl, SITE_URL).href } : {}),
           offers: (p.sizes.length ? p.sizes : [{ name: undefined, price: p.basePrice }]).map((s) => ({
             "@type": "Offer",
             ...(s.name ? { name: s.name } : {}),

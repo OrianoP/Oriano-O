@@ -245,6 +245,8 @@ const en = {
       blocked: "We couldn't place this order online. Please call us to order.",
       menu_changed: "The menu changed while you were ordering. Please refresh and try again.",
       sold_out: "Something in your cart just sold out. Please remove it and try again.",
+      half_base: "Half & half is for two pizzas with the same base. Please pick another half.",
+      address: "Please enter your delivery address.",
       coupon: "That promo code isn't valid for this order. Remove it or check the spelling.",
       zone: "Sorry, we don't deliver to that area yet. Pickup is available!",
       min_order: "Your order is below the minimum for this area.",

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "crypto";
+import { unstable_cache } from "next/cache";
 import sampleMenu from "@/data/sample-menu.json";
 import type { Menu, ShopConfig, TrackedOrder } from "./types";
 
@@ -61,9 +62,21 @@ export async function posFetch<T>(method: "GET" | "POST" | "PATCH" | "DELETE", p
   return data as T;
 }
 
+// Signed requests carry a fresh timestamp and signature, so the fetch cache would never match them: menu and
+// config are cached by a fixed key instead (15 s, same tags, so revalidateTag("menu"/"config") still works).
+// Errors aren't cached. Tracking and orders don't go through here and stay uncached.
+const cachedMenu = unstable_cache(
+  async () => withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu")),
+  ["pos-menu"], { revalidate: 15, tags: ["menu"] },
+);
+const cachedConfig = unstable_cache(
+  () => posFetch<ShopConfig>("GET", "/api/public/config"),
+  ["pos-config"], { revalidate: 15, tags: ["config"] },
+);
+
 export async function getMenu(): Promise<Menu> {
   if (PREVIEW_MODE) return sampleMenu as Menu;
-  return withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu", { revalidate: 15, tags: ["menu"] }));
+  return cachedMenu();
 }
 
 /**
@@ -101,7 +114,7 @@ const PREVIEW_CONFIG: ShopConfig = {
 /** Shop status changes minute to minute (pause switch, hours) — cache briefly. */
 export async function getConfig(): Promise<ShopConfig> {
   if (PREVIEW_MODE) return PREVIEW_CONFIG;
-  return posFetch<ShopConfig>("GET", "/api/public/config", { revalidate: 15, tags: ["config"] });
+  return cachedConfig();
 }
 
 export async function getConfigFresh(): Promise<ShopConfig> {
@@ -119,7 +132,7 @@ export async function getMenuSafe(): Promise<Menu> {
     return await getMenu();
   } catch (e) {
     console.error("[pos] menu unavailable, showing bundled menu:", (e as Error).message);
-    return sampleMenu as Menu;
+    return { ...(sampleMenu as Menu), offline: true };
   }
 }
 
@@ -143,7 +156,7 @@ export async function getSiteData(fresh = false): Promise<{ menu: Menu; config: 
   const [menuResult, config] = await Promise.all([
     getMenu().then((menu) => ({ menu, live: true })).catch((e) => {
       console.error("[pos] menu unavailable, showing bundled menu:", (e as Error).message);
-      return { menu: sampleMenu as Menu, live: false };
+      return { menu: { ...(sampleMenu as Menu), offline: true }, live: false };
     }),
     getConfigSafe(fresh),
   ]);

@@ -35,23 +35,25 @@ export function SiteHeader({ lang, t, config }: { lang: Locale; t: Messages; con
   const phone = config?.shopPhone || "+961 3 515 078";
   const isHome = pathname === `/${lang}`;
 
-  const link = "relative text-[13px] font-semibold uppercase tracking-[0.14em] text-cream-2 hover:text-cream transition-colors after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:origin-start after:scale-x-0 after:bg-yolk after:transition-transform hover:after:scale-x-100";
+  const link = "relative whitespace-nowrap text-[13px] font-semibold uppercase tracking-[0.14em] text-cream-2 hover:text-cream transition-colors after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:origin-start after:scale-x-0 after:bg-yolk after:transition-transform hover:after:scale-x-100";
 
   return (
     <header className={`fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow] duration-300 ${scrolled || !isHome ? "bg-coal shadow-[0_1px_0_rgb(255_255_255/0.07),0_8px_24px_-12px_rgb(0_0_0/0.5)]" : "bg-transparent"}`}>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href={`/${lang}`} className="shrink-0" aria-label={t.nav.home}>
-          <Image src="/logo-mark.png" alt="Oriano Pizza" width={1216} height={360} priority className="h-8 w-auto sm:h-9" />
+        <Link href={`/${lang}`} prefetch={false} className="shrink-0" aria-label={t.nav.home}>
+          {/* sizes = the rendered width (32/36px tall), so phones don't fetch the 1216px file */}
+          <Image src="/logo-mark.png" alt="Oriano Pizza" width={1216} height={360} loading="eager" sizes="(min-width: 640px) 122px, 108px" className="h-8 w-auto sm:h-9" />
         </Link>
 
-        <nav className="ms-8 hidden items-center gap-7 md:flex">
+        {/* Text links from lg up: on iPad portrait they wrapped onto two lines. */}
+        <nav className="ms-8 hidden items-center gap-7 lg:flex">
           <Link href={`/${lang}#menu`} className={link}>{t.nav.menu}</Link>
           <Link href={`/${lang}#picks`} className={link}>{t.nav.bestSellers}</Link>
           <Link href={`/${lang}/orders`} className={link}>{t.nav.myOrders}</Link>
         </nav>
 
         <div className="ms-auto flex items-center gap-1 sm:gap-2">
-          <Link href={`/${lang}/orders`} className="grid h-11 w-11 place-items-center rounded-full text-cream-2 hover:bg-white/10 hover:text-cream md:hidden" aria-label={t.nav.myOrders}>
+          <Link href={`/${lang}/orders`} className="grid h-11 w-11 place-items-center rounded-full text-cream-2 hover:bg-white/10 hover:text-cream lg:hidden" aria-label={t.nav.myOrders}>
             <ReceiptText className="h-5 w-5" />
           </Link>
           <a
@@ -64,6 +66,7 @@ export function SiteHeader({ lang, t, config }: { lang: Locale; t: Messages; con
           <AccountButton t={t} />
           <Link
             href={switchHref}
+            prefetch={false}
             onClick={() => { document.cookie = `lang=${other}; path=/; max-age=31536000; samesite=lax`; }}
             className="inline-flex h-11 items-center rounded-full border border-white/15 px-3.5 text-sm font-semibold text-cream hover:border-white/40"
             hrefLang={other}
@@ -78,7 +81,7 @@ export function SiteHeader({ lang, t, config }: { lang: Locale; t: Messages; con
             aria-label={`${t.cart.title} (${count})`}
           >
             <ShoppingBag className="h-[18px] w-[18px]" />
-            <span className="hidden sm:inline">{count > 0 ? money(subtotal) : t.cart.title}</span>
+            <span className="hidden whitespace-nowrap sm:inline">{count > 0 ? money(subtotal) : t.cart.title}</span>
             <AnimatePresence>
               {count > 0 && (
                 <motion.span

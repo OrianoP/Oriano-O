@@ -14,6 +14,7 @@ import { GOOGLE_CLIENT_ID } from "@/lib/account";
 import { AddressForm, addressSummary, labelIcon, labelText, zoneLabel } from "./AddressForm";
 import { spring } from "./motion";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useBackClose, useDialog } from "@/lib/useSheet";
 
 /** Side panel: sign in, or see your name and manage saved addresses. */
 export function AccountSheet({ lang, t, zones }: { lang: Locale; t: Messages; zones: Zone[] }) {
@@ -25,14 +26,10 @@ export function AccountSheet({ lang, t, zones }: { lang: Locale; t: Messages; zo
   const a = t.account;
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!sheetOpen) { setEditing(null); return; }
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [sheetOpen, setSheetOpen]);
+  useEffect(() => { if (!sheetOpen) setEditing(null); }, [sheetOpen]);
+  // Lock the page, keep focus inside, Escape and the phone's back button close it.
+  useDialog(sheetOpen, panel, () => setSheetOpen(false));
+  useBackClose(sheetOpen, () => setSheetOpen(false));
 
   const fromEnd = lang === "ar" ? "-100%" : "100%";
   const phone = useIsPhone();
@@ -54,7 +51,7 @@ export function AccountSheet({ lang, t, zones }: { lang: Locale; t: Messages; zo
               <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line-strong sm:hidden" aria-hidden />
               <div className="flex h-16 items-center justify-between ps-5 pe-3 sm:ps-6">
                 <h2 id="account-title" className="font-display text-3xl text-ink">{signedIn ? (me?.name ? fill(a.hello, { name: me.name.split(/\s+/)[0] }) : a.helloNoName) : signInAvailable ? a.title : a.titleLocal}</h2>
-                <button onClick={() => setSheetOpen(false)} className="grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-paper-2" aria-label={t.item.close}><X className="h-5 w-5" /></button>
+                <button onClick={() => setSheetOpen(false)} data-autofocus className="grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-paper-2" aria-label={t.item.close}><X className="h-5 w-5" /></button>
               </div>
             </div>
 

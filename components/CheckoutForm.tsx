@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Banknote, Bike, Check, Info, Plus, ShoppingBag, Store, UserRound } from "lucide-react";
 import { cartNotice, cartSubtotal, loadProfile, markJustPlaced, reconcileLines, saveOrder, saveProfile, useCart, type CartNotice } from "@/lib/cart";
 import { money } from "@/lib/menu";
-import { lebaneseMobileNational } from "@/lib/phone";
+import { lebaneseMobileNational, toAsciiDigits } from "@/lib/phone";
 import { fill, sizeLabel, type Locale } from "@/lib/i18n";
 import type { Menu, ShopConfig } from "@/lib/types";
 import type { Messages } from "@/messages/en";
@@ -47,7 +47,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   const turnstileWidget = useRef<string | null>(null);
 
   // Reconcile once against the live menu and write it back, so every count on the page agrees.
-  const reconciled = useMemo(() => reconcileLines(storeLines, menu), [storeLines, menu]);
+  const reconciled = useMemo(() => (menu.offline ? { lines: storeLines, removed: 0, repriced: 0, extrasDropped: 0 } : reconcileLines(storeLines, menu)), [storeLines, menu]);
   const lines = reconciled.lines;
   const [notice, setNotice] = useState<CartNotice>(null);
   useEffect(() => {
@@ -119,10 +119,12 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
     setMounted(true);
     const p = loadProfile();
     if (p.orderType === "pickup" && canPickup) setOrderType("pickup");
+    // Fill only what's still empty: a saved address may already have been picked (opening checkout from the
+    // cart loads the address book first), and wiping it left delivery orders that could never be placed.
     setForm((f) => ({
       ...f,
-      name: p.name || "", phone: p.phone || "", zoneId: p.zoneId ? String(p.zoneId) : "",
-      street: p.street || "", building: p.building || "", floor: p.floor || "", landmark: p.landmark || "",
+      name: f.name || p.name || "", phone: f.phone || p.phone || "", zoneId: f.zoneId || (p.zoneId ? String(p.zoneId) : ""),
+      street: f.street || p.street || "", building: f.building || p.building || "", floor: f.floor || p.floor || "", landmark: f.landmark || p.landmark || "",
     }));
   }, []);
 
@@ -233,10 +235,14 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setSendingName(null);
-        setError({ code: data.code || "server", message: errorText(data.code, data.message) });
+        // In English the POS's own sold-out text names the item; the Arabic site keeps its translation.
+        const named = data.code === "sold_out" && lang === "en" && typeof data.message === "string" && data.message;
+        setError({ code: data.code || "server", message: named || errorText(data.code, data.message) });
         if (turnstileWidget.current) (window as any).turnstile?.reset?.(turnstileWidget.current);
         setTurnstileToken(undefined);
-        if (data.code === "closed" || data.code === "paused") router.refresh();
+        // Closed/paused, or the cart no longer matches the menu: reload the page data. The menu effect above
+        // then takes sold-out items out of the cart and says so.
+        if (["closed", "paused", "sold_out", "menu_changed", "half_base"].includes(data.code)) router.refresh();
         return;
       }
       const name = form.name.trim();
@@ -276,6 +282,8 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
         <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-paper-2 text-muted"><ShoppingBag className="h-7 w-7" /></span>
         <p className="mt-5 font-display text-3xl text-ink">{t.cart.empty}</p>
         <p className="mt-1 text-muted">{t.cart.emptyHint}</p>
+        {/* Everything in the cart just sold out: say why it's empty. */}
+        {notice === "removed" && <p className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-ink">{t.cart.removedItems}</p>}
         <Link href={`/${lang}#menu`} className="mt-7 inline-flex h-12 items-center rounded-full bg-brand px-6 font-semibold text-white hover:bg-brand-600">{t.checkout.back}</Link>
       </div>
       </>
@@ -405,7 +413,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
                 <input
                   id="phone" type="tel" inputMode="tel" autoComplete="tel-national"
                   value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/[^\d\s+()-]/g, "").slice(0, 20) }))}
+                  onChange={(e) => setForm((f) => ({ ...f, phone: toAsciiDigits(e.target.value).replace(/[^\d\s+()-]/g, "").slice(0, 20) }))}
                   placeholder="03 123 456"
                   className="w-0 min-w-0 flex-1 px-3 text-ink outline-none"
                   {...invalidAttr("phone")}
@@ -469,7 +477,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
               <li key={l.key} className="flex gap-3 py-3">
                 {l.imageUrl ? <Photo src={l.imageUrl} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg" imgClassName="h-full w-full" /> : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-paper-2 font-display text-lg text-muted">{l.quantity}×</span>}
                 <span className="min-w-0 flex-1 text-sm">
-                  <span className="block font-semibold text-ink">{l.quantity} × {l.name}</span>
+                  <span className="block font-semibold text-ink">{l.imageUrl ? `${l.quantity} × ` : ""}{l.name}</span>
                   {(l.sizeName || l.addonNames.length > 0) && <span className="block text-muted">{[l.sizeName && sizeLabel(l.sizeName, lang), ...l.addonNames.map((a) => (l.deal ? a : `+ ${a}`))].filter(Boolean).join(" · ")}</span>}
                   {l.notes && <span className="block italic text-muted">“{l.notes}”</span>}
                 </span>

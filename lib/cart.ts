@@ -7,6 +7,9 @@ import type { Menu } from "./types";
 import { dealTotal, pricePicks, type DealPick } from "./deals";
 
 export const MAX_QTY = 20;
+/** The POS takes at most 10 of one deal per order. */
+export const MAX_DEAL_QTY = 10;
+export const lineMax = (l: { deal?: unknown }) => (l.deal ? MAX_DEAL_QTY : MAX_QTY);
 export const MAX_LINES = 30;
 const CART_TTL_MS = 48 * 60 * 60 * 1000;
 
@@ -105,7 +108,7 @@ export function reconcileLines(lines: CartLine[], menu: Menu): { lines: CartLine
   const merged: CartLine[] = [];
   for (const l of next) {
     const hit = merged.find((m) => m.key === l.key);
-    if (hit) hit.quantity = Math.min(MAX_QTY, hit.quantity + l.quantity);
+    if (hit) hit.quantity = Math.min(lineMax(l), hit.quantity + l.quantity);
     else merged.push({ ...l });
   }
   return { lines: merged, removed, repriced, extrasDropped };
@@ -123,11 +126,11 @@ export const useCart = create<CartState>()(
       add: (line, quantity) =>
         set((s) => {
           const key = lineKey(line);
-          const qty = Math.max(1, Math.min(MAX_QTY, quantity));
+          const qty = Math.max(1, Math.min(lineMax(line), quantity));
           const existing = s.lines.find((l) => l.key === key);
           const lastAdded = { name: line.name, quantity: qty, at: Date.now() };
           if (existing) {
-            return { updatedAt: Date.now(), lastAdded, lines: s.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_QTY, l.quantity + qty) } : l)) };
+            return { updatedAt: Date.now(), lastAdded, lines: s.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(lineMax(l), l.quantity + qty) } : l)) };
           }
           if (s.lines.length >= MAX_LINES) return s;
           return { updatedAt: Date.now(), lastAdded, lines: [...s.lines, { ...line, key, quantity: qty }] };
@@ -135,7 +138,7 @@ export const useCart = create<CartState>()(
       setQuantity: (key, quantity) =>
         set((s) => ({
           updatedAt: Date.now(),
-          lines: quantity <= 0 ? s.lines.filter((l) => l.key !== key) : s.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_QTY, quantity) } : l)),
+          lines: quantity <= 0 ? s.lines.filter((l) => l.key !== key) : s.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(lineMax(l), quantity) } : l)),
         })),
       remove: (key) => set((s) => ({ updatedAt: Date.now(), lines: s.lines.filter((l) => l.key !== key) })),
       clear: () => set({ lines: [], updatedAt: Date.now(), lastAdded: null }),

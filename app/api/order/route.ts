@@ -68,6 +68,8 @@ export async function POST(req: NextRequest) {
       : [],
     notes: typeof body.notes === "string" ? body.notes : "",
     couponCode: typeof body.couponCode === "string" && body.couponCode.trim() ? body.couponCode.trim().toUpperCase().slice(0, 50) : undefined,
+    // What the customer was shown (items + delivery fee, before a promo code); the POS refuses if prices changed.
+    expectedTotal: typeof body.expectedTotal === "number" && Number.isFinite(body.expectedTotal) && body.expectedTotal >= 0 ? body.expectedTotal : undefined,
     // So the POS can WhatsApp the customer in the language they ordered in.
     lang: body.lang === "ar" ? "ar" : "en",
   };

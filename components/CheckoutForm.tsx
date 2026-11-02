@@ -154,10 +154,18 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
     const id = setInterval(tick, 45_000);
     return () => clearInterval(id);
   }, []);
+  // Before the customer starts, default to what's available. Once they've chosen or typed an address, never
+  // switch it for them (a delivery order quietly becoming pickup leaves them waiting at home): say why instead.
+  const typeChosen = useRef(false);
+  const typeLocked = typeChosen.current || !!(form.zoneId || form.street.trim() || form.building.trim());
   useEffect(() => {
+    if (typeLocked) return;
     if (orderType === "pickup" && !canPickup && canDeliver) setOrderType("delivery");
     if (orderType === "delivery" && !canDeliver && canPickup) setOrderType("pickup");
-  }, [canPickup, canDeliver, orderType]);
+  }, [canPickup, canDeliver, orderType, typeLocked]);
+  // The total the customer was shown goes with the order: if a price changed meanwhile, the restaurant refuses
+  // it and the page shows the new prices. Sent once; after a refresh the prices on screen are today's.
+  const checkPrices = useRef(true);
 
   // Turnstile is rendered explicitly so it also works after client-side navigation.
   const turnstileRef = useRef<HTMLDivElement>(null);
@@ -184,8 +192,11 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   const zoneName = (z: { name: string; nameAr: string | null }) => (lang === "ar" && z.nameAr ? z.nameAr : z.name);
 
   const phoneOk = !!lebaneseMobileNational(form.phone);
+  const errorTextEarly = (code: string) => (t.checkout.errors as Record<string, string>)[code] || t.checkout.error;
   const problems: string[] = [];
   if (!canPickup && !canDeliver) problems.push(t.checkout.neitherAvailable);
+  else if (orderType === "delivery" && !canDeliver) problems.push(errorTextEarly("delivery_off"));
+  else if (orderType === "pickup" && !canPickup) problems.push(errorTextEarly("pickup_off"));
   if (orderType === "delivery" && zone && subtotal < zone.minOrder) problems.push(fill(t.checkout.minOrder, { area: zoneName(zone), min: money(zone.minOrder) }));
   if (total > config.maxOrderUsd) problems.push(fill(t.checkout.maxOrder, { max: money(config.maxOrderUsd) }));
   if (!config.open) problems.push(config.unreachable ? t.status.unreachable : config.reason === "paused" ? config.message || t.status.pausedHint : t.checkout.closed);
@@ -200,6 +211,8 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   const valid = !Object.values(missing).some(Boolean) && agree && problems.length === 0 && lines.length > 0 && (!TURNSTILE_SITE_KEY || !!turnstileToken);
 
   const errorText = (code: string, fallback?: string) => (t.checkout.errors as Record<string, string>)[code] || fallback || t.checkout.error;
+  // On a phone the message can sit below the screen: bring it into view so the tap doesn't seem to do nothing.
+  const showError = () => setTimeout(() => document.querySelector("[role=alert][data-problem]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,6 +239,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
           deals: lines.filter((l) => l.deal).map((l) => ({ dealId: l.deal!.dealId, quantity: l.quantity, picks: l.deal!.picks, notes: l.notes })),
           notes: form.notes.trim(),
           couponCode: form.coupon.trim() || undefined,
+          expectedTotal: checkPrices.current ? Math.round(total * 100) / 100 : undefined,
           lang,
           website: form.website,
           formMs: Date.now() - openedAt.current,
@@ -237,7 +251,11 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
         setSendingName(null);
         // In English the POS's own sold-out text names the item; the Arabic site keeps its translation.
         const named = data.code === "sold_out" && lang === "en" && typeof data.message === "string" && data.message;
-        setError({ code: data.code || "server", message: named || errorText(data.code, data.message) });
+        // A price changed: the POS names the new total (English); the page refreshes with today's prices.
+        const priced = data.code === "menu_changed" && lang === "en" && typeof data.message === "string" && data.message.startsWith("Prices just changed") && data.message;
+        if (data.code === "menu_changed") checkPrices.current = false;
+        setError({ code: data.code || "server", message: named || priced || errorText(data.code, data.message) });
+        showError();
         if (turnstileWidget.current) (window as any).turnstile?.reset?.(turnstileWidget.current);
         setTurnstileToken(undefined);
         // Closed/paused, or the cart no longer matches the menu: reload the page data. The menu effect above
@@ -261,6 +279,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
     } catch {
       setSendingName(null);
       setError({ code: "network", message: errorText("network") });
+      showError();
     } finally {
       setSubmitting(false);
     }
@@ -321,7 +340,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
               const on = orderType === type;
               return (
                 <button
-                  type="button" key={type} disabled={!enabled} onClick={() => setOrderType(type)} aria-pressed={on}
+                  type="button" key={type} disabled={!enabled} onClick={() => { typeChosen.current = true; setOrderType(type); }} aria-pressed={on}
                   className={`relative flex flex-col items-start rounded-2xl border-2 p-4 text-start transition-colors disabled:opacity-40 ${on ? "border-ink bg-paper" : "border-line hover:border-line-strong"}`}
                 >
                   {type === "pickup" ? <Store className="h-6 w-6 text-ink" /> : <Bike className="h-6 w-6 text-ink" />}

@@ -65,8 +65,9 @@ export async function posFetch<T>(method: "GET" | "POST" | "PATCH" | "DELETE", p
 // Signed requests carry a fresh timestamp and signature, so the fetch cache would never match them: menu and
 // config are cached by a fixed key instead (15 s, same tags, so revalidateTag("menu"/"config") still works).
 // Errors aren't cached. Tracking and orders don't go through here and stay uncached.
+const readMenu = async (): Promise<Menu> => ({ ...withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu")), at: Date.now() });
 const cachedMenu = unstable_cache(
-  async () => withoutInStoreOnly(await posFetch<Menu>("GET", "/api/public/menu")),
+  readMenu,
   ["pos-menu"], { revalidate: 15, tags: ["menu"] },
 );
 const cachedConfig = unstable_cache(
@@ -77,6 +78,11 @@ const cachedConfig = unstable_cache(
 export async function getMenu(): Promise<Menu> {
   if (PREVIEW_MODE) return sampleMenu as Menu;
   return cachedMenu();
+}
+
+export async function getMenuFresh(): Promise<Menu> {
+  if (PREVIEW_MODE) return { ...(sampleMenu as Menu), at: Date.now() };
+  return readMenu();
 }
 
 /**
@@ -167,6 +173,12 @@ export async function getSiteData(fresh = false): Promise<{ menu: Menu; config: 
 export function placeOrder(body: unknown, customerIp: string) {
   return posFetch<{ orderNumber: string; trackingToken: string; total: number; duplicate?: boolean }>(
     "POST", "/api/public/orders", { body, customerIp },
+  );
+}
+
+export function checkCoupon(code: string, subtotal: number, customerIp: string) {
+  return posFetch<{ ok: true; code: string; discount: number } | { ok: false; minOrder: number | null }>(
+    "POST", "/api/public/coupons/check", { body: { code, subtotal }, customerIp },
   );
 }
 

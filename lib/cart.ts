@@ -47,6 +47,8 @@ type CartState = {
   remove: (key: string) => void;
   clear: () => void;
   setOpen: (open: boolean) => void;
+  /** "Order again": puts an earlier order back in the cart (what's already there stays; tapping twice adds nothing). */
+  putBack: (lines: CartLine[]) => void;
   dismissAdded: () => void;
   /** Re-prices lines against a fresh menu and drops what's no longer sold. Returns what changed. */
   reconcile: (menu: Menu) => { removed: number; repriced: number };
@@ -142,6 +144,10 @@ export const useCart = create<CartState>()(
         })),
       remove: (key) => set((s) => ({ updatedAt: Date.now(), lines: s.lines.filter((l) => l.key !== key) })),
       clear: () => set({ lines: [], updatedAt: Date.now(), lastAdded: null }),
+      putBack: (lines) => set((s) => ({
+        updatedAt: Date.now(), open: true, lastAdded: null,
+        lines: [...s.lines, ...lines.filter((l) => !s.lines.some((x) => x.key === l.key))].slice(0, MAX_LINES),
+      })),
       setOpen: (open) => set({ open, lastAdded: open ? null : get().lastAdded }),
       dismissAdded: () => set({ lastAdded: null }),
       reconcile: (menu) => {
@@ -176,7 +182,7 @@ export const cartCount = (lines: CartLine[]) => lines.reduce((n, l) => n + l.qua
 export const cartSubtotal = (lines: CartLine[]) => lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
 
 // ─── Orders placed on this device (for "My orders") ──────────────────────────
-export type SavedOrder = { orderNumber: string; token: string; total: number; createdAt: string; name?: string };
+export type SavedOrder = { orderNumber: string; token: string; total: number; createdAt: string; name?: string; /** What was in it, for "Order again". */ lines?: CartLine[] };
 const ORDERS_KEY = "oriano-orders";
 
 export function saveOrder(o: SavedOrder) {
@@ -193,6 +199,29 @@ export function loadOrders(): SavedOrder[] {
   } catch {
     return [];
   }
+}
+
+// What the customer has typed at checkout, kept on this phone until the order is placed: a reload, a trip
+// back to the menu or switching language must not empty the form.
+const DRAFT_KEY = "oriano-checkout";
+const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+export type CheckoutDraft = {
+  name: string; phone: string; zoneId: string; street: string; building: string; floor: string; landmark: string; notes: string; coupon: string;
+  orderType: "pickup" | "delivery"; typeChosen: boolean; addrChoice: string; addrLabel: string; at: number;
+};
+export function loadDraft(): CheckoutDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    return d && Date.now() - d.at < DRAFT_TTL_MS ? d : null;
+  } catch {
+    return null;
+  }
+}
+export function saveDraft(d: Omit<CheckoutDraft, "at">) {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() })); } catch {}
+}
+export function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch {}
 }
 
 // The tracking page greets a customer who has just ordered (once).

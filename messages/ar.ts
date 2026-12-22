@@ -216,6 +216,7 @@ const ar: Messages = {
     coupon: "كود خصم",
     couponPlaceholder: "عندك كود؟ اكتبه هون",
     couponHint: "منتأكد منه لما تثبّت الطلب.",
+    couponMin: "هالكود بدّو طلب بقيمة {min} على الأقل.",
     payment: "الدفع",
     cashDelivery: "نقداً عند التوصيل",
     cashPickup: "الدفع عند الاستلام",

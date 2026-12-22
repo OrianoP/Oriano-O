@@ -25,14 +25,17 @@ export function AreaPicker({ zones, value, onChange, lang, t, invalid, id }: {
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const results = useMemo(() => (q.trim() ? searchAreas(zones, q) : zones).slice(0, 8), [zones, q]);
+  const results = useMemo(() => (q.trim() ? searchAreas(zones, q) : zones), [zones, q]);
   useEffect(() => setHi(0), [q]);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const close = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, []);
 
+  // Arrow keys: keep the highlighted area in view, the list is longer than its box.
+  const move = (i: number) => { setHi(i); (list.current?.children[i] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" }); };
   const pick = (z: Zone) => { onChange(z.id); setQ(""); setOpen(false); input.current?.blur(); };
 
   if (selected && !open) {
@@ -61,8 +64,8 @@ export function AreaPicker({ zones, value, onChange, lang, t, invalid, id }: {
           onFocus={() => setOpen(true)}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, results.length - 1)); }
-            else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+            if (e.key === "ArrowDown") { e.preventDefault(); move(Math.min(hi + 1, results.length - 1)); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); move(Math.max(hi - 1, 0)); }
             else if (e.key === "Enter") { e.preventDefault(); if (results[hi]) pick(results[hi]); }
             else if (e.key === "Escape") setOpen(false);
           }}
@@ -73,7 +76,7 @@ export function AreaPicker({ zones, value, onChange, lang, t, invalid, id }: {
         {q && <button type="button" onClick={() => { setQ(""); input.current?.focus(); }} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-ink" aria-label="Clear"><X className="h-4 w-4" /></button>}
       </div>
       {open && (
-        <ul id={listId} role="listbox" className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1.5 shadow-lift" data-testid="area-results">
+        <ul ref={list} id={listId} role="listbox" className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1.5 shadow-lift" data-testid="area-results">
           {results.map((z, i) => (
             <li key={z.id} role="option" aria-selected={i === hi}>
               <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => pick(z)} onMouseEnter={() => setHi(i)}

@@ -214,6 +214,7 @@ const en = {
     coupon: "Promo code",
     couponPlaceholder: "Have a code? Type it here",
     couponHint: "Checked when you place the order.",
+    couponMin: "This code needs an order of at least {min}.",
     payment: "Payment",
     cashDelivery: "Cash on delivery",
     cashPickup: "Pay at pickup",

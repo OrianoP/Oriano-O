@@ -7,6 +7,7 @@ import { loadOrders, type SavedOrder } from "@/lib/cart";
 import { money } from "@/lib/menu";
 import { formatDateTime, type Locale } from "@/lib/i18n";
 import type { Messages } from "@/messages/en";
+import { OrderAgain } from "./OrderAgain";
 import { Item, Stagger } from "./motion";
 
 export function MyOrders({ lang, t }: { lang: Locale; t: Messages }) {
@@ -30,8 +31,8 @@ export function MyOrders({ lang, t }: { lang: Locale; t: Messages }) {
       {orders && orders.length > 0 && (
         <Stagger className="mt-6 space-y-3">
           {orders.map((o) => (
-            <Item key={o.token} as="li" className="list-none">
-              <Link href={`/${lang}/track/${o.token}`} className="group flex items-center gap-4 rounded-3xl border border-line bg-surface p-4 hover:border-line-strong hover:shadow-lift sm:p-5">
+            <Item key={o.token} as="li" className="list-none overflow-hidden rounded-3xl border border-line bg-surface hover:border-line-strong hover:shadow-lift">
+              <Link href={`/${lang}/track/${o.token}`} className="group flex items-center gap-4 p-4 sm:p-5">
                 <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-coal text-yolk" aria-hidden><ReceiptText className="h-6 w-6" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink" dir="ltr">{o.orderNumber}</span>
@@ -42,6 +43,12 @@ export function MyOrders({ lang, t }: { lang: Locale; t: Messages }) {
                   <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700">{t.myOrders.view} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" /></span>
                 </span>
               </Link>
+              {!!o.lines?.length && (
+                <div className="flex items-center gap-3 border-t border-line px-4 py-3 sm:px-5">
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted" dir="auto">{o.lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")}</span>
+                  <OrderAgain lines={o.lines} lang={lang} t={t} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-600" icon />
+                </div>
+              )}
             </Item>
           ))}
         </Stagger>

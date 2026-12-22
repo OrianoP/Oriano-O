@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Banknote, Check, CircleX, Clock, Lock, MessageCircle, Phone, RefreshCw, WifiOff } from "lucide-react";
-import { consumeJustPlaced } from "@/lib/cart";
+import { consumeJustPlaced, loadOrders, type CartLine } from "@/lib/cart";
+import { OrderAgain } from "./OrderAgain";
 import { money } from "@/lib/menu";
 import { fill, formatTime, sizeLabel, type Locale } from "@/lib/i18n";
 import type { Stage, TrackedOrder } from "@/lib/types";
@@ -19,6 +20,7 @@ export function OrderTracker({ token, initial, lang, t }: { token: string; initi
   const [failures, setFailures] = useState(0);
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [justPlaced, setJustPlaced] = useState(false);
+  const [lines, setLines] = useState<CartLine[] | undefined>(); // this phone's copy of the order, for "Order again"
   // Arriving from checkout: start at the top of the page.
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }); }, []);
   const stageRef = useRef(order?.stage);
@@ -39,6 +41,7 @@ export function OrderTracker({ token, initial, lang, t }: { token: string; initi
   useEffect(() => {
     setNow(Date.now());
     setJustPlaced(consumeJustPlaced(token));
+    setLines(loadOrders().find((o) => o.token === token)?.lines);
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, [token]);
@@ -230,7 +233,7 @@ export function OrderTracker({ token, initial, lang, t }: { token: string; initi
       </section>
 
       <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-semibold">
-        <Link href={`/${lang}#menu`} className="text-ink underline-offset-4 hover:underline">{t.track.orderAgain}</Link>
+        <OrderAgain lines={lines} lang={lang} t={t} className="text-ink underline-offset-4 hover:underline" />
         <Link href={`/${lang}/orders`} className="text-muted underline-offset-4 hover:underline">{t.nav.myOrders}</Link>
       </div>
     </div>

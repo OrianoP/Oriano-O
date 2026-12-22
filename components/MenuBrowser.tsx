@@ -11,6 +11,7 @@ import { OfferSpotlight, offerSaving } from "@/components/OfferSpotlight";
 import { DealSheet } from "@/components/DealSheet";
 import type { PublicDeal } from "@/lib/deals";
 import { useCart } from "@/lib/cart";
+import { useLiveConfig, useLiveMenu } from "@/lib/live";
 import { describe, drinksFirst, fromPrice, halfPartners, itemKind, money, slugify } from "@/lib/menu";
 import { term, type Locale } from "@/lib/i18n";
 import type { Menu, MenuProduct, ShopConfig } from "@/lib/types";
@@ -25,7 +26,9 @@ type Section = { id: string; title: string; soldOut?: boolean; groups: Group[] }
 // Shown until the owner stars dishes in the POS (Menu → ☆). Old and current names both match.
 const DEFAULT_PICKS = ["Pepperoni Overload Ranch", "Hot Pepperoni Goat Cheese", "Hot Honey Pepperoni Goat Cheese", "Truffle Chicken", "La Latina"];
 
-export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: ShopConfig; lang: Locale; t: Messages }) {
+export function MenuBrowser({ menu: savedMenu, config: savedConfig, lang, t }: { menu: Menu; config: ShopConfig; lang: Locale; t: Messages }) {
+  const config = useLiveConfig(savedConfig);
+  const { menu, sure } = useLiveMenu(savedMenu);
   const [selected, setSelected] = useState<MenuProduct | null>(null);
   // "Complete your meal" needs fries: hide it while every fries item is sold out.
   const fries = menu.products.filter((x) => /\bfries\b/i.test(x.name));
@@ -35,11 +38,11 @@ export function MenuBrowser({ menu, config, lang, t }: { menu: Menu; config: Sho
   const tabsRef = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
   const reconcile = useCart((s) => s.reconcile);
-  const canOrder = config.open;
+  const canOrder = config.open && !menu.offline;
 
   // Prices and availability may have changed since the cart was saved — fix it up quietly.
-  // (Not against the bundled menu shown during a POS outage: it would strip deals and new items for good.)
-  useEffect(() => { if (!menu.offline) reconcile(menu); }, [menu, reconcile]);
+  // (Only against today's menu: an old saved page, or the bundled menu shown during a POS outage, would strip good items for good.)
+  useEffect(() => { if (sure) reconcile(menu); }, [menu, sure, reconcile]);
 
   const picks = useMemo(() => {
     const available = menu.products.filter((p) => !p.soldOut);
@@ -208,7 +211,7 @@ const PhotoCard = memo(function PhotoCard({ product: p, t, canOrder, onOpen }: C
       transition={spring}
       className={`group flex w-full flex-col overflow-hidden rounded-3xl border border-line bg-surface text-start shadow-soft hover:shadow-lift ${p.soldOut ? "opacity-70" : ""}`}
     >
-      <Photo src={p.imageUrl!} alt={p.name} fill fetchPriority="low" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="menu-photo aspect-[4/3]" imgClassName={`transition-transform duration-700 group-hover:scale-[1.05] ${p.soldOut ? "grayscale" : ""}`} />
+      <Photo src={p.imageUrl!} alt={p.name} fill fetchPriority="low" sizes="(max-width: 640px) 70vw, (max-width: 1024px) 50vw, 33vw" className="menu-photo aspect-[4/3]" imgClassName={`transition-transform duration-700 group-hover:scale-[1.05] ${p.soldOut ? "grayscale" : ""}`} />
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <span className="font-display text-[1.7rem] leading-none text-ink">{p.name}</span>

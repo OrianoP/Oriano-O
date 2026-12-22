@@ -41,6 +41,8 @@ export type Menu = {
   products: MenuProduct[];
   /** Combos and offers built in the POS (Menu → Deals), running today. */
   deals?: PublicDeal[];
+  /** When the site read it from the POS (ms), so an old saved page knows its menu is old. */
+  at?: number;
   /** The bundled browse-only menu shown while the POS can't be reached: never used to fix up carts. */
   offline?: boolean;
 };

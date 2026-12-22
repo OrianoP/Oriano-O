@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useIsPresent, useReducedMotion } from "motion/react";
 import { Check, Minus, Plus, X } from "lucide-react";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { addonPrice, allowsExtras, allowsNotes, describe, extraName, halfName, halfUnitPrice, isXl, money, unitPrice } from "@/lib/menu";
@@ -21,6 +21,7 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
   const add = useCart((s) => s.add);
   const reduce = useReducedMotion();
   const panel = useRef<HTMLDivElement>(null);
+  const dragControls = useDragControls();
   const [sizeId, setSizeId] = useState<number | undefined>((p.sizes.find((s) => !s.soldOut) ?? p.sizes[0])?.id);
   const [addonIds, setAddonIds] = useState<number[]>([]);
   const [notes, setNotes] = useState("");
@@ -100,14 +101,17 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: reduce ? 0 : "100%", opacity: reduce ? 0 : 1 }}
         transition={{ ...spring, stiffness: 320, damping: 34 }}
+        // Pulled down by its handle only: a fast scroll through the extras must never close it and lose the choices.
         drag={reduce ? false : "y"}
+        dragListener={false}
+        dragControls={dragControls}
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0, bottom: 0.6 }}
         onDragEnd={(_, info) => { if (info.offset.y > 120 || info.velocity.y > 800) onClose(); }}
         className="relative flex max-h-[calc(100dvh-max(1.5rem,env(safe-area-inset-top)))] w-full flex-col overflow-hidden rounded-t-[28px] bg-surface shadow-2xl sm:max-h-[90dvh] sm:max-w-xl sm:rounded-[28px]"
       >
         {/* Drag handle on phones */}
-        <div className="absolute inset-x-0 top-0 z-20 flex justify-center pt-2.5 sm:hidden" aria-hidden><span className="h-1.5 w-10 rounded-full bg-white/70 shadow" /></div>
+        <div onPointerDown={(e) => dragControls.start(e)} data-testid="sheet-handle" className="absolute inset-x-0 top-0 z-20 flex h-11 touch-none justify-center pt-2.5 sm:hidden" aria-hidden><span className="h-1.5 w-10 rounded-full bg-white/70 shadow" /></div>
 
         <button
           onClick={onClose}
@@ -165,7 +169,7 @@ export function ItemSheet({ product: p, lang, t, canOrder, onClose, drinks = [],
                     return (
                       <label key={s.id} className={`relative rounded-2xl border-2 px-4 py-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${s.soldOut ? "cursor-not-allowed border-line opacity-50" : on ? "cursor-pointer border-ink bg-paper" : "cursor-pointer border-line hover:border-line-strong"}`}>
                         <input type="radio" name="size" className="sr-only" checked={on} disabled={!!s.soldOut} onChange={() => setSizeId(s.id)} />
-                        <span className="flex items-baseline justify-between gap-2">
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                           <span className="whitespace-nowrap font-semibold text-ink">{sizeLabel(s.name, lang)}</span>
                           <span className="text-sm font-semibold tabular-nums text-ink">{money(partner ? halfUnitPrice(p, s, partner, []) ?? s.price : s.price)}</span>
                         </span>

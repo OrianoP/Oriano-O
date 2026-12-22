@@ -39,7 +39,7 @@ export function SiteFooter({ lang, t, config }: { lang: Locale; t: Messages; con
                   return (
                     <li key={d} className="flex max-w-64 justify-between gap-6 text-cream-2">
                       <span>{t.days[d]}</span>
-                      <span className="tabular-nums text-cream" dir="ltr">{!h || h.closed ? t.footer.closedDay : `${formatClock(h.open, lang)} – ${formatClock(h.close, lang)}`}</span>
+                      <span className="tabular-nums text-cream" dir={lang === "ar" ? "rtl" : "ltr"}>{!h || h.closed ? t.footer.closedDay : `${formatClock(h.open, lang)} – ${formatClock(h.close, lang)}`}</span>
                     </li>
                   );
                 })}

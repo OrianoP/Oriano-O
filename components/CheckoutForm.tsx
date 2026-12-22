@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Banknote, Bike, Check, Info, Plus, ShoppingBag, Store, UserRound } from "lucide-react";
-import { cartNotice, cartSubtotal, loadProfile, markJustPlaced, reconcileLines, saveOrder, saveProfile, useCart, type CartNotice } from "@/lib/cart";
+import { cartNotice, cartSubtotal, clearDraft, loadDraft, loadProfile, markJustPlaced, reconcileLines, saveDraft, saveOrder, saveProfile, useCart, type CartNotice } from "@/lib/cart";
+import { fetchMenu, useLiveConfig } from "@/lib/live";
 import { money } from "@/lib/menu";
 import { lebaneseMobileNational, toAsciiDigits } from "@/lib/phone";
 import { fill, sizeLabel, type Locale } from "@/lib/i18n";
@@ -37,25 +38,31 @@ function Step({ n, title, hint }: { n: number; title: string; hint?: string }) {
   );
 }
 
-export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: { menu: Menu; config: ShopConfig; lang: Locale; t: Messages; preview: boolean }) {
+export function CheckoutForm({ config: initialConfig, lang, t, preview }: { config: ShopConfig; lang: Locale; t: Messages; preview: boolean }) {
   const router = useRouter();
+  // The shop can close or pause while someone is filling the form: always the live status.
+  const config = useLiveConfig(initialConfig);
   const storeLines = useCart((s) => s.lines);
   const clear = useCart((s) => s.clear);
-  const [config, setConfig] = useState(initialConfig);
   const [mounted, setMounted] = useState(false);
   const openedAt = useRef(Date.now());
   const turnstileWidget = useRef<string | null>(null);
 
-  // Reconcile once against the live menu and write it back, so every count on the page agrees.
-  const reconciled = useMemo(() => (menu.offline ? { lines: storeLines, removed: 0, repriced: 0, extrasDropped: 0 } : reconcileLines(storeLines, menu)), [storeLines, menu]);
-  const lines = reconciled.lines;
+  // The cart is checked against today's menu, read from the restaurant when the checkout opens, and corrected
+  // in the cart itself so every count agrees. Until that answer comes (or if it can't), the cart stays as it is:
+  // an old saved page must never empty a good order, and the restaurant checks everything again anyway.
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const loadMenu = async () => { const m = await fetchMenu(true); if (m && !m.offline) setMenu(m); };
+  useEffect(() => { void loadMenu(); }, []);
+  const lines = useMemo(() => (menu ? reconcileLines(storeLines, menu).lines : storeLines), [storeLines, menu]);
   const [notice, setNotice] = useState<CartNotice>(null);
   useEffect(() => {
-    if (reconciled.removed || reconciled.repriced || reconciled.extrasDropped) {
-      setNotice(cartNotice(reconciled));
-      useCart.setState({ lines: reconciled.lines });
+    if (!menu) return;
+    const r = reconcileLines(useCart.getState().lines, menu);
+    if (r.removed || r.repriced || r.extrasDropped) {
+      setNotice(cartNotice(r));
+      useCart.setState({ lines: r.lines });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu]);
 
   const canPickup = config.pickupEnabled;
@@ -79,6 +86,24 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   const [addrLabel, setAddrLabel] = useState("Home");
   const [saveAddress, setSaveAddress] = useState(true);
   const addrPicked = useRef(false);
+  // Details typed earlier and not ordered yet (declared first: the address book below must not overwrite them).
+  const typeChosen = useRef(false);
+  const draftAddress = useRef<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const d = loadDraft();
+    if (d) {
+      setForm((f) => ({ ...f, name: d.name, phone: d.phone, notes: d.notes, coupon: d.coupon }));
+      if (d.typeChosen) { typeChosen.current = true; setOrderType(d.orderType); }
+      if (d.addrChoice !== "new") draftAddress.current = d.addrChoice;
+      else if (d.zoneId || d.street || d.building || d.floor || d.landmark) {
+        addrPicked.current = true;
+        setAddrLabel(d.addrLabel);
+        setForm((f) => ({ ...f, zoneId: d.zoneId, street: d.street, building: d.building, floor: d.floor, landmark: d.landmark }));
+      }
+    }
+    setRestored(true);
+  }, []);
   useEffect(() => { void account.load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const deliverable = (zoneId: number | null) => !!zoneId && config.zones.some((z) => z.id === zoneId);
   const chooseAddress = (id: string) => {
@@ -100,7 +125,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
       const me = account.me;
       setForm((f) => ({ ...f, name: f.name || me.name, phone: f.phone || me.phone }));
     }
-    const first = savedAddresses.find((a) => deliverable(a.zoneId));
+    const first = savedAddresses.find((a) => a.id === draftAddress.current && deliverable(a.zoneId)) ?? savedAddresses.find((a) => deliverable(a.zoneId));
     if (first) chooseAddress(first.id);
   }, [account.status, account.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Signed in from the checkout: show their saved addresses and pick the latest one.
@@ -118,7 +143,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   useEffect(() => {
     setMounted(true);
     const p = loadProfile();
-    if (p.orderType === "pickup" && canPickup) setOrderType("pickup");
+    if (p.orderType === "pickup" && canPickup && !typeChosen.current) setOrderType("pickup");
     // Fill only what's still empty: a saved address may already have been picked (opening checkout from the
     // cart loads the address book first), and wiping it left delivery orders that could never be placed.
     setForm((f) => ({
@@ -145,18 +170,8 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
     return () => clearInterval(id);
   }, []);
 
-  // The shop can close or pause while someone is filling the form.
-  useEffect(() => {
-    const tick = async () => {
-      try { const r = await fetch("/api/config", { cache: "no-store" }); if (r.ok) setConfig(await r.json()); } catch {}
-    };
-    void tick(); // live status right away; the page itself opened from the cached copy
-    const id = setInterval(tick, 45_000);
-    return () => clearInterval(id);
-  }, []);
   // Before the customer starts, default to what's available. Once they've chosen or typed an address, never
   // switch it for them (a delivery order quietly becoming pickup leaves them waiting at home): say why instead.
-  const typeChosen = useRef(false);
   const typeLocked = typeChosen.current || !!(form.zoneId || form.street.trim() || form.building.trim());
   useEffect(() => {
     if (typeLocked) return;
@@ -188,7 +203,26 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
   const zone = config.zones.find((z) => String(z.id) === form.zoneId);
   const subtotal = cartSubtotal(lines);
   const fee = orderType === "delivery" && zone ? zone.fee : 0;
-  const total = subtotal + fee;
+  // Promo code: checked shortly after the customer stops typing, so the discount shows before they order.
+  type Promo = { code: string; subtotal: number; ok: boolean; discount: number; minOrder: number | null };
+  const [promo, setPromo] = useState<Promo | null>(null);
+  const code = form.coupon.trim();
+  useEffect(() => {
+    if (code.length < 3 || !subtotal) return;
+    let live = true;
+    const id = setTimeout(async () => {
+      try {
+        const r = await fetch("/api/coupon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, subtotal }) });
+        if (!live) return;
+        const d = r.ok ? await r.json() : null;
+        setPromo(d ? { code, subtotal, ok: !!d.ok, discount: Number(d.discount) || 0, minOrder: d.minOrder ?? null } : null);
+      } catch { if (live) setPromo(null); } // couldn't ask: the restaurant checks the code with the order, as before
+    }, 600);
+    return () => { live = false; clearTimeout(id); };
+  }, [code, subtotal]);
+  const checked = promo && promo.code === code && Math.abs(promo.subtotal - subtotal) < 0.005 ? promo : null;
+  const discount = checked?.ok ? checked.discount : 0;
+  const total = subtotal - discount + fee;
   const zoneName = (z: { name: string; nameAr: string | null }) => (lang === "ar" && z.nameAr ? z.nameAr : z.name);
 
   const phoneOk = !!lebaneseMobileNational(form.phone);
@@ -207,12 +241,20 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
     zone: orderType === "delivery" && !zone,
     street: orderType === "delivery" && form.street.trim().length < 2,
     building: orderType === "delivery" && !form.building.trim(),
+    coupon: !!checked && !checked.ok,
   };
   const valid = !Object.values(missing).some(Boolean) && agree && problems.length === 0 && lines.length > 0 && (!TURNSTILE_SITE_KEY || !!turnstileToken);
 
   const errorText = (code: string, fallback?: string) => (t.checkout.errors as Record<string, string>)[code] || fallback || t.checkout.error;
   // On a phone the message can sit below the screen: bring it into view so the tap doesn't seem to do nothing.
   const showError = () => setTimeout(() => document.querySelector("[role=alert][data-problem]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+
+  // Keep what's typed on this phone until the order is placed.
+  useEffect(() => {
+    if (!restored || !mounted || placed) return;
+    const { website: _bot, ...typed } = form;
+    saveDraft({ ...typed, orderType, typeChosen: typeChosen.current, addrChoice, addrLabel });
+  }, [form, orderType, addrChoice, addrLabel, restored, mounted, placed]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,7 +281,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
           deals: lines.filter((l) => l.deal).map((l) => ({ dealId: l.deal!.dealId, quantity: l.quantity, picks: l.deal!.picks, notes: l.notes })),
           notes: form.notes.trim(),
           couponCode: form.coupon.trim() || undefined,
-          expectedTotal: checkPrices.current ? Math.round(total * 100) / 100 : undefined,
+          expectedTotal: checkPrices.current ? Math.round((subtotal + fee) * 100) / 100 : undefined, // before any promo code
           lang,
           website: form.website,
           formMs: Date.now() - openedAt.current,
@@ -258,13 +300,14 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
         showError();
         if (turnstileWidget.current) (window as any).turnstile?.reset?.(turnstileWidget.current);
         setTurnstileToken(undefined);
-        // Closed/paused, or the cart no longer matches the menu: reload the page data. The menu effect above
-        // then takes sold-out items out of the cart and says so.
-        if (["closed", "paused", "sold_out", "menu_changed", "half_base"].includes(data.code)) router.refresh();
+        // The cart no longer matches the menu: read it again. The menu effect above then takes sold-out items
+        // out of the cart and says so.
+        if (["closed", "paused", "sold_out", "menu_changed", "half_base"].includes(data.code)) { router.refresh(); void loadMenu(); }
         return;
       }
       const name = form.name.trim();
-      saveOrder({ orderNumber: data.orderNumber, token: data.trackingToken, total: data.total, createdAt: new Date().toISOString(), name });
+      saveOrder({ orderNumber: data.orderNumber, token: data.trackingToken, total: data.total, createdAt: new Date().toISOString(), name, lines });
+      clearDraft();
       saveProfile({ name, phone: form.phone, orderType });
       if (orderType === "delivery" && zone) {
         if (addrChoice !== "new") void account.markUsed(addrChoice);
@@ -445,8 +488,13 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
               <label className={label} htmlFor="notes">{t.checkout.notes}</label>
               <textarea id="notes" value={form.notes} onChange={set("notes")} maxLength={300} rows={2} placeholder={t.checkout.notesPlaceholder} className={`${field} h-auto border-line py-3`} />
               <label className={`${label} mt-4`} htmlFor="coupon">{t.checkout.coupon}</label>
-              <input id="coupon" value={form.coupon} onChange={(e) => setForm((f) => ({ ...f, coupon: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 30) }))} maxLength={30} autoComplete="off" placeholder={t.checkout.couponPlaceholder} dir="ltr" className={`${field} border-line uppercase tracking-wider`} />
-              {form.coupon && <p className="mt-1 text-xs text-muted">{t.checkout.couponHint}</p>}
+              <input id="coupon" value={form.coupon} onChange={(e) => setForm((f) => ({ ...f, coupon: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 30) }))} maxLength={30} autoComplete="off" placeholder={t.checkout.couponPlaceholder} dir="ltr" className={`${field} uppercase tracking-wider ${missing.coupon ? "border-brand" : checked?.ok ? "border-basil" : "border-line"}`} {...(missing.coupon ? { "data-invalid": true, "aria-invalid": true as const, "aria-describedby": "coupon-msg" } : {})} />
+              {code && (
+                <p id="coupon-msg" role="status" data-testid="coupon-msg" className={`mt-1 text-xs ${missing.coupon ? "font-semibold text-brand-700" : checked?.ok ? "flex items-center gap-1 font-semibold text-basil" : "text-muted"}`}>
+                  {missing.coupon ? (checked!.minOrder ? fill(t.checkout.couponMin, { min: money(checked!.minOrder) }) : errorText("coupon"))
+                    : checked?.ok ? <><Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden /> <span dir="ltr">−{money(checked.discount)}</span></> : t.checkout.couponHint}
+                </p>
+              )}
             </div>
             {/* Honeypot: hidden from people, bots fill it in. */}
             <div className="absolute -left-[9999px] h-0 w-0 overflow-hidden" aria-hidden>
@@ -506,6 +554,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
           </ul>
           <div className="mt-2 space-y-1.5 border-t border-line pt-4 text-sm">
             <div className="flex justify-between text-muted"><span>{t.cart.subtotal}</span><span className="tabular-nums">{money(subtotal)}</span></div>
+            {discount > 0 && <div className="flex justify-between text-basil" data-testid="coupon-line"><span>{t.checkout.coupon} · <span dir="ltr">{code}</span></span><span className="tabular-nums" dir="ltr">−{money(discount)}</span></div>}
             {orderType === "delivery" && <div className="flex justify-between text-muted"><span>{t.cart.delivery}{zone ? ` · ${zoneName(zone)}` : ""}</span><span className="tabular-nums">{zone ? money(fee) : "—"}</span></div>}
             <div className="flex items-baseline justify-between pt-2"><span className="font-semibold text-ink">{t.cart.total}</span><span className="font-display text-3xl text-ink">{money(total)}</span></div>
           </div>
@@ -514,7 +563,7 @@ export function CheckoutForm({ menu, config: initialConfig, lang, t, preview }: 
         {error && (
           <div role="alert" data-problem className="space-y-2 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700">
             <p>{error.message}</p>
-            {error.code === "menu_changed" && <button type="button" onClick={() => router.refresh()} className="underline">{t.checkout.refreshMenu}</button>}
+            {error.code === "menu_changed" && <button type="button" onClick={() => { router.refresh(); void loadMenu(); }} className="underline">{t.checkout.refreshMenu}</button>}
           </div>
         )}
 
